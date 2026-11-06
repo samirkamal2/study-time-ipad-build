@@ -1,0 +1,52 @@
+name: Build Study Time for iPad
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the verified source archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          filename='Study-Time-iPad-Native-7.23.2.zip'
+          archive="$RUNNER_TEMP/$filename"
+          gh release download native-source-7.23.2 --pattern "$filename" --output "$archive"
+          printf '%s  %s\n' '52c473db6f6e5add59aaea2bd92c2993841e237ba1922edeeb97d479f52f31a8' "$archive" | shasum -a 256 -c -
+          ditto -x -k "$archive" "$RUNNER_TEMP/native-source"
+
+      - name: Compile the iPad app
+        run: bash "$RUNNER_TEMP/native-source/Study Time Native iPad/build-unsigned-ipa.sh" "$RUNNER_TEMP/StudyTime-unsigned.ipa"
+
+      - name: Verify the iPad package
+        shell: bash
+        run: |
+          package="$RUNNER_TEMP/StudyTime-unsigned.ipa"
+          unzip -tq "$package"
+          ditto -x -k "$package" "$RUNNER_TEMP/verified-study-time"
+          app="$RUNNER_TEMP/verified-study-time/Payload/StudyTime.app"
+          plist="$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = "com.samirkamal.studytime.ipad"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "7.23.2"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:0' "$plist")" = "2"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleSupportedPlatforms:0' "$plist")" = "iPhoneOS"
+          test -f "$app/StudyTimeWeb/index.html"
+          test ! -e "$app/embedded.mobileprovision"
+          lipo -verify_arch arm64 "$app/StudyTime"
+
+      - name: Save the unsigned IPA for AltStore
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: StudyTime-unsigned
+          path: "${{ runner.temp }}/StudyTime-unsigned.ipa"
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
