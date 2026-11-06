@@ -1,0 +1,848 @@
+diff --git a/before/README.md b/after/README.md
+index b096bb2..ac24345 100644
+--- a/before/README.md
++++ b/after/README.md
+@@ -2,3 +2,3 @@
+ 
+-The Xcode project packages Study Time’s existing timer, tasks, calendar, history, themes and backup tools in an iPad app. The study screens and artwork load locally. A native bar above them reads accessory batteries through iPadOS.
++The Xcode project packages Study Time’s existing timer, tasks, calendar, history, themes and backup tools in an iPad app. The study screens and artwork load locally. Study Kit shows the accessory charge reported by iPadOS below the main header.
+ 
+@@ -16,3 +16,3 @@ If your iPad is connected to Windows, an authorized Mac build service can run `b
+ 
+-Tap **Check batteries** and allow Bluetooth when iPadOS asks. Keep your Apple Pencil and other accessories connected. Pencil appears first when the app can see it. Swipe across the bar or tap its arrow to see the list.
++Tap **Study Kit** below the main header, then allow Bluetooth when iPadOS asks. Keep your Apple Pencil and other accessories connected. Pencil appears first when the app can see it. Tap the card to open charge levels for all readable accessories.
+ 
+diff --git a/before/StudyTime.xcodeproj/project.pbxproj b/after/StudyTime.xcodeproj/project.pbxproj
+index 60ae482..82e1bab 100644
+--- a/before/StudyTime.xcodeproj/project.pbxproj
++++ b/after/StudyTime.xcodeproj/project.pbxproj
+@@ -15,2 +15,3 @@
+         700000000000000000000037 = {isa = PBXBuildFile; fileRef = 700000000000000000000016; };
++        700000000000000000000038 = {isa = PBXBuildFile; fileRef = 700000000000000000000019; };
+ /* End PBXBuildFile section */
+@@ -27,2 +28,3 @@
+         700000000000000000000018 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = StudyTime.app; sourceTree = BUILT_PRODUCTS_DIR; };
++        700000000000000000000019 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudyTimeBatteryBridge.swift; sourceTree = "<group>"; };
+ /* End PBXFileReference section */
+@@ -54,3 +56,4 @@
+                 700000000000000000000015,
+-                700000000000000000000016
++                700000000000000000000016,
++                700000000000000000000019
+             );
+@@ -122,3 +125,4 @@
+                 700000000000000000000034,
+-                700000000000000000000035
++                700000000000000000000035,
++                700000000000000000000038
+             );
+@@ -155,6 +159,6 @@
+                 CODE_SIGN_STYLE = Automatic;
+-                CURRENT_PROJECT_VERSION = 1;
++                CURRENT_PROJECT_VERSION = 2;
+                 GENERATE_INFOPLIST_FILE = NO;
+                 INFOPLIST_FILE = StudyTimeApp/AppInfo.plist;
+-                MARKETING_VERSION = 7.23.2;
++                MARKETING_VERSION = 7.23.3;
+                 PRODUCT_BUNDLE_IDENTIFIER = com.samirkamal.studytime.ipad;
+@@ -173,6 +177,6 @@
+                 CODE_SIGN_STYLE = Automatic;
+-                CURRENT_PROJECT_VERSION = 1;
++                CURRENT_PROJECT_VERSION = 2;
+                 GENERATE_INFOPLIST_FILE = NO;
+                 INFOPLIST_FILE = StudyTimeApp/AppInfo.plist;
+-                MARKETING_VERSION = 7.23.2;
++                MARKETING_VERSION = 7.23.3;
+                 PRODUCT_BUNDLE_IDENTIFIER = com.samirkamal.studytime.ipad;
+diff --git a/before/StudyTimeApp/Sources/AccessoryBatteryMonitor.swift b/after/StudyTimeApp/Sources/AccessoryBatteryMonitor.swift
+index fbdfcb8..2b71210 100644
+--- a/before/StudyTimeApp/Sources/AccessoryBatteryMonitor.swift
++++ b/after/StudyTimeApp/Sources/AccessoryBatteryMonitor.swift
+@@ -4,3 +4,3 @@ import Foundation
+ 
+-struct AccessoryBatteryDisplay: Identifiable, Equatable {
++struct AccessoryBatteryDisplay: Equatable {
+     let id: String
+@@ -10,7 +10,2 @@ struct AccessoryBatteryDisplay: Identifiable, Equatable {
+     var isPencil: Bool { AccessoryBatteryReading.isPencilName(name) }
+-
+-    var percentageLabel: String {
+-        guard let reading else { return "—" }
+-        return reading.percentages.map { "\($0)%" }.joined(separator: " / ")
+-    }
+ }
+@@ -45,3 +40,3 @@ final class AccessoryBatteryMonitor: NSObject, ObservableObject, CBCentralManage
+     @Published private(set) var devices: [AccessoryBatteryDisplay] = []
+-    @Published private(set) var status = "Tap Check batteries to read connected accessories."
++    @Published private(set) var status = "Check for your connected study accessories."
+ 
+diff --git a/before/StudyTimeApp/Sources/StudyTimeApp.swift b/after/StudyTimeApp/Sources/StudyTimeApp.swift
+index dd1795c..667678c 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeApp.swift
++++ b/after/StudyTimeApp/Sources/StudyTimeApp.swift
+@@ -9,99 +9,7 @@ struct StudyTimeApp: App {
+         WindowGroup {
+-            VStack(spacing: 0) {
+-                AccessoryBatteryBar(batteries: batteries)
+-                StudyTimeWebView()
+-            }
+-            .background(Color(uiColor: .systemBackground))
+-            .onChange(of: scenePhase, initial: true) { _, phase in
+-                if phase == .active { batteries.setForeground(true) }
+-                if phase == .background { batteries.setForeground(false) }
+-            }
+-        }
+-    }
+-}
+-
+-private struct AccessoryBatteryBar: View {
+-    @ObservedObject var batteries: AccessoryBatteryMonitor
+-    @State private var showingDetails = false
+-
+-    var body: some View {
+-        HStack(spacing: 0) {
+-            if batteries.devices.isEmpty {
+-                Button {
+-                    batteries.refresh()
+-                    showingDetails = true
+-                } label: {
+-                    Label("Check batteries", systemImage: "battery.100percent")
+-                        .frame(maxWidth: .infinity, alignment: .leading)
+-                        .padding(.horizontal, 12)
+-                        .frame(minHeight: 44)
+-                        .contentShape(Rectangle())
+-                }
+-                .buttonStyle(.plain)
+-            } else {
+-                ScrollView(.horizontal) {
+-                    HStack(spacing: 12) {
+-                        ForEach(batteries.devices) { device in
+-                            HStack(spacing: 5) {
+-                                Image(systemName: device.isPencil ? "pencil" : "battery.100percent")
+-                                    .accessibilityHidden(true)
+-                                Text(device.isPencil ? "Pencil" : device.name)
+-                                    .lineLimit(1)
+-                                    .frame(maxWidth: 130)
+-                                Text(device.percentageLabel)
+-                                    .monospacedDigit()
+-                                    .foregroundStyle(.secondary)
+-                            }
+-                            .fixedSize(horizontal: true, vertical: false)
+-                            .accessibilityElement(children: .combine)
+-                        }
+-                    }
+-                    .padding(.horizontal, 12)
+-                    .frame(minHeight: 44)
+-                }
+-                .scrollIndicators(.hidden)
+-                Button {
+-                    showingDetails = true
+-                } label: {
+-                    Image(systemName: "chevron.down")
+-                        .frame(width: 44, height: 44)
+-                        .contentShape(Rectangle())
+-                }
+-                .buttonStyle(.plain)
+-                .accessibilityLabel("Connected battery details")
+-            }
+-        }
+-        .font(.subheadline)
+-        .background(.regularMaterial)
+-        .overlay(alignment: .bottom) { Divider() }
+-        .popover(isPresented: $showingDetails) {
+-            ScrollView {
+-                VStack(alignment: .leading, spacing: 12) {
+-                    Text("Accessory batteries").font(.headline)
+-                    Text(batteries.status)
+-                    ForEach(batteries.devices) { device in
+-                        VStack(alignment: .leading, spacing: 4) {
+-                            Text(device.name).fontWeight(.semibold)
+-                            if let reading = device.reading {
+-                                Text(device.percentageLabel).monospacedDigit()
+-                                Text(reading.receivedAt, format: .dateTime.month().day().hour().minute())
+-                                    .font(.caption)
+-                                    .foregroundStyle(.secondary)
+-                            } else {
+-                                Text("Battery percentage unavailable").foregroundStyle(.secondary)
+-                            }
+-                        }
+-                        .frame(maxWidth: .infinity, alignment: .leading)
+-                        Divider()
+-                    }
+-                    Text("Updates while Study Time is open. Some accessories only report their battery to iPadOS.")
+-                        .font(.footnote)
+-                        .foregroundStyle(.secondary)
+-                    Button("Check again", action: batteries.refresh)
+-                        .buttonStyle(.borderedProminent)
++            StudyTimeWebView(batteries: batteries)
++                .onChange(of: scenePhase, initial: true) { _, phase in
++                    if phase == .active { batteries.setForeground(true) }
++                    if phase == .background { batteries.setForeground(false) }
+                 }
+-                .padding(18)
+-            }
+-            .frame(idealWidth: 340, idealHeight: 360, maxHeight: 440)
+-            .presentationCompactAdaptation(.sheet)
+         }
+diff --git a/after/StudyTimeApp/Sources/StudyTimeBatteryBridge.swift b/after/StudyTimeApp/Sources/StudyTimeBatteryBridge.swift
+new file mode 100644
+index 0000000..abe9761
+--- /dev/null
++++ b/after/StudyTimeApp/Sources/StudyTimeBatteryBridge.swift
+@@ -0,0 +1,78 @@
++import Combine
++import Foundation
++import WebKit
++
++private struct BatterySnapshot: Equatable {
++    struct Device: Equatable {
++        let name: String
++        let isPencil: Bool
++        let percentages: [Int]
++    }
++
++    let status: String
++    let devices: [Device]
++
++    var message: [String: Any] {
++        [
++            "status": status,
++            "devices": devices.map { device in
++                [
++                    "name": device.name,
++                    "isPencil": device.isPencil,
++                    "percentages": device.percentages
++                ] as [String: Any]
++            }
++        ]
++    }
++}
++
++@MainActor
++final class StudyTimeBatteryBridge: NSObject, WKScriptMessageHandlerWithReply {
++    weak var webView: WKWebView?
++    private let monitor: AccessoryBatteryMonitor
++    private var updates: AnyCancellable?
++    private var lastSnapshot: BatterySnapshot?
++
++    init(monitor: AccessoryBatteryMonitor) {
++        self.monitor = monitor
++    }
++
++    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
++                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
++        guard message.frameInfo.isMainFrame, StudyTimeOrigin.contains(message.frameInfo.request.url),
++              let action = (message.body as? [String: Any])?["action"] as? String,
++              action == "status" || action == "refresh" else {
++            replyHandler(nil, "Accessory batteries are available inside Study Time.")
++            return
++        }
++
++        if action == "refresh" { monitor.refresh() }
++        let snapshot = currentSnapshot()
++        lastSnapshot = snapshot
++        replyHandler(snapshot.message, nil)
++
++        if updates == nil {
++            updates = Publishers.CombineLatest(monitor.$devices, monitor.$status)
++                .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
++                .sink { [weak self] _ in self?.publishUpdate() }
++        }
++    }
++
++    private func currentSnapshot() -> BatterySnapshot {
++        BatterySnapshot(status: monitor.status, devices: monitor.devices.map { device in
++            BatterySnapshot.Device(name: device.name, isPencil: device.isPencil,
++                                   percentages: device.reading?.percentages ?? [])
++        })
++    }
++
++    private func publishUpdate() {
++        guard let webView, StudyTimeOrigin.contains(webView.url) else { return }
++        let snapshot = currentSnapshot()
++        guard snapshot != lastSnapshot else { return }
++        lastSnapshot = snapshot
++        webView.callAsyncJavaScript(
++            "window.dispatchEvent(new CustomEvent('studytime:accessory-batteries', { detail: snapshot }));",
++            arguments: ["snapshot": snapshot.message], in: nil, contentWorld: .page
++        ) { _ in }
++    }
++}
+diff --git a/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.css b/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.css
+new file mode 100644
+index 0000000..8a58635
+--- /dev/null
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.css
+@@ -0,0 +1,300 @@
++:root {
++  --kit-accent: var(--user-accent, var(--simple-accent, var(--theme-accent, #a1d0bf)));
++  --kit-surface: var(--simple-panel, var(--theme-surface, #172d3b));
++  --kit-text: var(--user-text, var(--simple-text, var(--theme-heading, #edf7fa)));
++  --kit-muted: var(--user-text, var(--simple-muted, var(--theme-muted, #b9ced7)));
++  --kit-line: var(--simple-line, var(--theme-border, #829ca9));
++  --kit-warning: #ffc58e;
++}
++
++html[data-tone="light"]:not([data-simple="on"]),
++html[data-simple="on"][data-simple-tone="light"] {
++  --kit-warning: #a54e1c;
++}
++
++#study-kit[hidden],
++#study-kit-devices[hidden] {
++  display: none !important;
++}
++
++#study-kit {
++  --kit-level-color: var(--kit-accent);
++  flex: 0 0 auto;
++  min-width: 0;
++  margin-block: 5px 7px;
++}
++
++#study-kit[data-low="true"] {
++  --kit-level-color: var(--kit-warning);
++}
++
++#study-kit-open {
++  display: grid;
++  grid-template-columns: 42px minmax(0, 1fr) auto 14px;
++  align-items: center;
++  gap: 11px;
++  width: 100%;
++  min-height: 54px;
++  min-width: 0;
++  padding: 6px 12px;
++  margin: 0;
++  border: 1px solid color-mix(in srgb, var(--kit-line) 65%, transparent);
++  border-color: color-mix(in srgb, var(--kit-line) 65%, transparent) !important;
++  border-radius: var(--custom-simple-radius, 13px);
++  background:
++    radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--kit-accent) 22%, transparent), transparent 65%),
++    color-mix(in srgb, var(--kit-surface) 96%, transparent) !important;
++  color: var(--kit-text) !important;
++  text-shadow: none !important;
++  text-align: left;
++  line-height: 1.2;
++}
++
++#study-kit-open:focus-visible,
++#study-kit-dialog button:focus-visible {
++  outline: 2px solid var(--kit-accent);
++  outline-offset: 2px;
++}
++
++.study-kit-dial {
++  display: block;
++  width: 42px;
++  height: 42px;
++  color: var(--kit-level-color);
++}
++
++.study-kit-dial circle {
++  fill: none;
++  stroke: currentColor;
++  stroke-width: 3;
++}
++
++.study-kit-track {
++  opacity: .25;
++}
++
++#study-kit-arc {
++  stroke-linecap: round;
++  transition: stroke-dasharray .2s ease-out;
++}
++
++.study-kit-bolt {
++  fill: currentColor;
++}
++
++.study-kit-label,
++.study-kit-readout {
++  display: grid;
++  gap: 2px;
++  min-width: 0;
++}
++
++.study-kit-kicker {
++  margin: 0;
++  color: var(--kit-muted);
++  font-size: calc(.72rem * var(--user-body-size, 1));
++  font-weight: 750;
++  letter-spacing: .11em;
++  text-transform: uppercase;
++}
++
++#study-kit-device {
++  color: var(--kit-text) !important;
++  overflow: hidden;
++  font-size: calc(1rem * var(--user-body-size, 1));
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.study-kit-readout {
++  justify-items: end;
++  text-align: right;
++}
++
++#study-kit-percent {
++  color: var(--kit-text) !important;
++  font-size: calc(1.45rem * var(--user-body-size, 1));
++  font-variant-numeric: tabular-nums;
++  font-weight: 800;
++  line-height: 1;
++}
++
++#study-kit[data-reading="false"] #study-kit-percent {
++  font-size: calc(1rem * var(--user-body-size, 1));
++}
++
++#study-kit-context {
++  color: var(--kit-muted) !important;
++  font-size: calc(.71rem * var(--user-body-size, 1));
++  line-height: 1.25;
++}
++
++#study-kit :is(.study-kit-kicker, #study-kit-device, #study-kit-percent, #study-kit-context, #study-kit-title, .study-kit-subtitle, #study-kit-status, .study-kit-device-row strong) {
++  text-shadow: none !important;
++}
++
++#study-kit :is(.study-kit-kicker, .study-kit-subtitle, #study-kit-status) {
++  color: var(--kit-muted) !important;
++}
++
++#study-kit :is(#study-kit-title, .study-kit-device-row strong) {
++  color: var(--kit-text) !important;
++}
++
++.study-kit-arrow {
++  width: 14px;
++  height: 14px;
++  color: var(--kit-muted);
++}
++
++html[data-density] #study-kit-dialog {
++  width: min(460px, calc(100% - 24px));
++  max-width: calc(100% - 24px);
++  max-height: calc(100dvh - 24px);
++  min-width: 0;
++  margin: auto;
++  padding: clamp(13px, 4vw, 22px);
++  overflow: auto;
++  border: 1px solid var(--kit-line);
++  border-radius: var(--custom-simple-radius, 16px);
++  background: var(--kit-surface);
++  color: var(--kit-text);
++}
++
++#study-kit-dialog::backdrop {
++  background: #071423a6;
++}
++
++.study-kit-dialog-header {
++  display: flex;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: 8px;
++}
++
++#study-kit-title {
++  margin: 3px 0;
++  color: var(--kit-text);
++}
++
++.study-kit-subtitle,
++#study-kit-status {
++  margin: 0;
++  color: var(--kit-muted);
++  font-size: calc(.86rem * var(--user-body-size, 1));
++  line-height: 1.35;
++}
++
++#study-kit-close,
++#study-kit-refresh {
++  flex: 0 0 auto;
++  min-width: 44px;
++  min-height: 44px;
++  margin: 0;
++  border: 1px solid color-mix(in srgb, var(--kit-line) 70%, transparent);
++  border-radius: var(--custom-simple-button-radius, 9px);
++  background: color-mix(in srgb, var(--kit-accent) 12%, var(--kit-surface));
++  color: var(--kit-text);
++}
++
++#study-kit-close {
++  display: grid;
++  place-items: center;
++  width: 44px;
++  padding: 0;
++}
++
++#study-kit-close svg {
++  width: 20px;
++  height: 20px;
++}
++
++#study-kit-devices {
++  display: grid;
++  gap: 7px;
++  padding: 0;
++  margin: 14px 0 0;
++  list-style: none;
++}
++
++.study-kit-device-row {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
++  gap: 7px 12px;
++  align-items: baseline;
++  padding: 10px 11px;
++  border: 1px solid color-mix(in srgb, var(--kit-line) 48%, transparent);
++  border-radius: var(--custom-simple-radius, 10px);
++  background: color-mix(in srgb, var(--kit-accent) 7%, var(--kit-surface));
++  overflow-wrap: anywhere;
++}
++
++.study-kit-device-row strong {
++  text-align: right;
++  font-variant-numeric: tabular-nums;
++}
++
++.study-kit-meters {
++  grid-column: 1 / -1;
++  display: flex;
++  gap: 4px;
++}
++
++.study-kit-meters meter {
++  appearance: none;
++  flex: 1 1 0;
++  width: 100%;
++  min-width: 0;
++  height: 6px;
++}
++
++.study-kit-meters meter::-webkit-meter-bar {
++  border: 0;
++  border-radius: 5px;
++  background: color-mix(in srgb, var(--kit-accent) 22%, transparent);
++}
++
++.study-kit-meters meter::-webkit-meter-optimum-value {
++  border-radius: 5px;
++  background: var(--kit-accent);
++}
++
++.study-kit-meters meter[data-low="true"]::-webkit-meter-optimum-value {
++  background: var(--kit-warning);
++}
++
++.study-kit-controls {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 10px;
++  margin-top: 14px;
++}
++
++#study-kit-status {
++  flex: 1 1 165px;
++}
++
++#study-kit-refresh {
++  padding: 7px 10px;
++}
++
++@media (max-width: 410px), (max-height: 420px) {
++  #study-kit-open {
++    grid-template-columns: 36px minmax(0, 1fr) auto 12px;
++    gap: 8px;
++    min-height: 48px;
++    padding: 5px 9px;
++  }
++
++  .study-kit-dial {
++    width: 36px;
++    height: 36px;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  #study-kit-arc {
++    transition: none;
++  }
++}
+diff --git a/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.js b/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.js
+new file mode 100644
+index 0000000..5d7e6c5
+--- /dev/null
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.js
+@@ -0,0 +1,96 @@
++const bridge = window.webkit?.messageHandlers?.studyTimeBatteries;
++const kit = document.getElementById('study-kit');
++
++if (bridge && kit) {
++  const open = document.getElementById('study-kit-open');
++  const dialog = document.getElementById('study-kit-dialog');
++  const refresh = document.getElementById('study-kit-refresh');
++  const status = document.getElementById('study-kit-status');
++  const arc = document.getElementById('study-kit-arc');
++  const deviceLabel = document.getElementById('study-kit-device');
++  const percentLabel = document.getElementById('study-kit-percent');
++  const contextLabel = document.getElementById('study-kit-context');
++  const list = document.getElementById('study-kit-devices');
++  let hasDevices = false;
++
++  function deviceRow(device) {
++    const row = document.createElement('li');
++    row.className = 'study-kit-device-row';
++    const label = document.createElement('span');
++    label.textContent = device.name;
++    const percent = document.createElement('strong');
++    percent.textContent = device.percentages.length
++      ? device.percentages.map(level => level + '%').join(' / ')
++      : 'Unavailable';
++    row.append(label, percent);
++
++    if (device.percentages.length) {
++      const meters = document.createElement('div');
++      meters.className = 'study-kit-meters';
++      for (const level of device.percentages) {
++        const meter = document.createElement('meter');
++        meter.min = 0;
++        meter.max = 100;
++        meter.value = level;
++        meter.dataset.low = String(level <= 20);
++        meter.setAttribute('aria-hidden', 'true');
++        meters.append(meter);
++      }
++      row.append(meters);
++    }
++    return row;
++  }
++
++  function showSnapshot(snapshot) {
++    const devices = Array.isArray(snapshot?.devices) ? snapshot.devices
++      .filter(device => typeof device?.name === 'string' && Array.isArray(device.percentages))
++      .map(device => ({
++        ...device,
++        percentages: device.percentages.filter(level => Number.isInteger(level) && level >= 0 && level <= 100)
++      })) : [];
++    hasDevices = devices.length > 0;
++    const primary = devices.find(device => device.isPencil) || devices.find(device => device.percentages.length) || devices[0];
++    const level = primary?.percentages.length ? Math.min(...primary.percentages) : null;
++    const others = devices.length - 1;
++
++    kit.dataset.low = String(level !== null && level <= 20);
++    kit.dataset.reading = String(level !== null);
++    arc.setAttribute('stroke-dasharray', (level ?? 0) + ' 100');
++    deviceLabel.textContent = primary?.name || 'Accessory batteries';
++    percentLabel.textContent = level !== null ? level + '%' : primary ? '—' : 'Check';
++    contextLabel.textContent = !primary ? 'Pencil & gear' : others > 0
++      ? '+' + others + (others === 1 ? ' accessory' : ' accessories')
++      : level === null ? 'Unavailable' : level <= 20 ? 'Low charge'
++      : primary.percentages.length > 1 ? 'Lowest charge' : 'Battery';
++
++    list.replaceChildren(...devices.map(deviceRow));
++    list.hidden = !hasDevices;
++    if (typeof snapshot?.status === 'string' && status.textContent !== snapshot.status) {
++      status.textContent = snapshot.status;
++    }
++  }
++
++  async function request(action) {
++    if (action === 'refresh') {
++      if (refresh.disabled) return;
++      refresh.disabled = true;
++    }
++    try {
++      showSnapshot(await bridge.postMessage({ action }));
++    } catch {
++      status.textContent = 'Could not check accessory batteries. Try again.';
++    } finally {
++      if (action === 'refresh') refresh.disabled = false;
++    }
++  }
++
++  open.addEventListener('click', () => {
++    dialog.showModal();
++    if (!hasDevices) request('refresh');
++  });
++  document.getElementById('study-kit-close').addEventListener('click', () => dialog.close());
++  refresh.addEventListener('click', () => request('refresh'));
++  window.addEventListener('studytime:accessory-batteries', event => showSnapshot(event.detail));
++  kit.hidden = false;
++  request('status');
++}
+diff --git a/before/StudyTimeApp/Sources/StudyTimeWeb/app.js b/after/StudyTimeApp/Sources/StudyTimeWeb/app.js
+index f56d3bb..b813998 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeWeb/app.js
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/app.js
+@@ -27,3 +27,3 @@ import {createSimpleView,simpleViewControls} from './simple-view.js?v=7.23.2';
+ import {createSimpleCustomization} from './simple-customization.js?v=7.23.2';
+-import {displayPreferences,saveDisplayPreferences,applyDisplayPreferences} from './display.js?v=7.23.2';
++import {displayPreferences,saveDisplayPreferences,applyDisplayPreferences} from './display.js?v=7.23.3';
+ import {readGlassPreference,saveGlassPreference} from './glass.js?v=7.23.2';
+@@ -40,3 +40,3 @@ import {personalBackgroundPanel,setupPersonalBackground} from './personal-backgr
+ import {textStylePanel,setupTextStyle} from './text-style.js?v=7.23.2';
+-import {appearanceStudioPanel,setupAppearanceStudio} from './appearance-studio.js?v=7.23.2';
++import {appearanceStudioPanel,setupAppearanceStudio} from './appearance-studio.js?v=7.23.3';
+ import {transferTickTickTasks} from './ticktick-transfer.js?v=7.23.2';
+@@ -64,3 +64,3 @@ import {resetToolsCard,resetToolsPanel,resetConfirmFields,RESET_LABELS} from './
+ import {capturePageView,restorePageView} from './view-memory.js?v=7.23.2';
+-import {setupPageScroll} from './page-scroll.js?v=7.23.2';
++import {setupPageScroll} from './page-scroll.js?v=7.23.3';
+ import {activityDay,activityCsv,ACTIVITY_LABELS} from './recorded-activity.js?v=7.23.2';
+@@ -88,3 +88,3 @@ let dailyAverageRange=(()=>{try{const n=Number(localStorage.getItem('study-time-
+ let progressLastTick=0;
+-const APP_VERSION='7.23.2';
++const APP_VERSION='7.23.3';
+ let noteSaveTimer=null,notesDirty=false,recapSnapshot=null;
+diff --git a/before/StudyTimeApp/Sources/StudyTimeWeb/appearance-studio.js b/after/StudyTimeApp/Sources/StudyTimeWeb/appearance-studio.js
+index 6a73377..4a46197 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeWeb/appearance-studio.js
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/appearance-studio.js
+@@ -2,3 +2,3 @@ import {SIMPLE_CUSTOM_KEY,readSimpleCustomization,simpleCustomization} from './s
+ import {SURFACE_DEFAULTS,SURFACE_RANGES,surfaceOptions,rgba,appearanceName,APPEARANCE_LOOKS,APPEARANCE_LIMIT,ENERGY_MODES} from './appearance-model.js?v=7.23.2';
+-import {displayPreferences,validateDisplayPreferences,reloadDisplayPreferences,applyDisplayPreferences} from './display.js?v=7.23.2';
++import {displayPreferences,validateDisplayPreferences,reloadDisplayPreferences,applyDisplayPreferences} from './display.js?v=7.23.3';
+ import {readGlassPreference,saveGlassPreference} from './glass.js?v=7.23.2';
+diff --git a/before/StudyTimeApp/Sources/StudyTimeWeb/display.js b/after/StudyTimeApp/Sources/StudyTimeWeb/display.js
+index d11233d..e6dbac4 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeWeb/display.js
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/display.js
+@@ -52,3 +52,3 @@ function observeFrame(){
+       const observer=new ResizeObserver(requestFrameMeasurement);
+-      for(const element of document.querySelectorAll('.brand,#command-hud-region,#journey-art-region,.main-nav,footer,#app-update'))observer.observe(element);
++      for(const element of document.querySelectorAll('.brand,#study-kit,#command-hud-region,#journey-art-region,.main-nav,footer,#app-update'))observer.observe(element);
+     }
+diff --git a/before/StudyTimeApp/Sources/StudyTimeWeb/index.html b/after/StudyTimeApp/Sources/StudyTimeWeb/index.html
+index 0311484..c5311b1 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeWeb/index.html
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/index.html
+@@ -9,3 +9,42 @@
+  }catch{}
+-})({"new-york":{"palette":"skyline","tone":"dark","style":"Painting","background":"/assets/new-york-night-painting.png"},"egypt":{"palette":"skyline","tone":"dark","style":"Painting","background":"/assets/egypt-effort-night-painting.png"},"london-rain":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/london-rain.webp"},"paris-night":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/paris-night.webp"},"tokyo-neon":{"palette":"neon","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/tokyo-neon.webp"},"kyoto-lanterns":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/kyoto-lanterns.webp"},"dubai-night":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/dubai-night.webp"},"singapore-harbor":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/singapore-harbor.webp"},"seoul-river":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/seoul-river.webp"},"hong-kong-night":{"palette":"neon","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/hong-kong-night.webp"},"shanghai-bund":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/shanghai-bund.webp"},"istanbul-bosphorus":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/istanbul-bosphorus.webp"},"rome-twilight":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/rome-twilight.webp"},"venice-canals":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/venice-canals.webp"},"barcelona-evening":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/barcelona-evening.webp"},"lisbon-hills":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/lisbon-hills.webp"},"prague-river":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/prague-river.webp"},"vienna-night":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/vienna-night.webp"},"amsterdam-canals":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/amsterdam-canals.webp"},"swiss-alps":{"palette":"ice","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/swiss-alps.webp"},"norway-fjord":{"palette":"ice","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/norway-fjord.webp"},"sydney-harbor":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/sydney-harbor.webp"},"san-francisco-bay":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/san-francisco-bay.webp"},"cape-town-night":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/cape-town-night.webp"},"rio-evening":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/rio-evening.webp"},"marrakech-medina":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/marrakech-medina.webp"},"ancient-luxor":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ancient-luxor.webp"},"ancient-memphis":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ancient-memphis.webp"},"ancient-alexandria":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ancient-alexandria.webp"},"cairo-1920s":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/cairo-1920s.webp"},"historic-cairo":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/historic-cairo.webp"},"baghdad-wisdom":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/baghdad-wisdom.webp"},"cordoba-golden":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/cordoba-golden.webp"},"samarkand-silk-road":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/samarkand-silk-road.webp"},"ottoman-istanbul":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ottoman-istanbul.webp"},"petra-ancient":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/petra-ancient.webp"},"athens-classical":{"palette":"ice","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/athens-classical.webp"},"rome-imperial":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/rome-imperial.webp"},"byzantine-constantinople":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/byzantine-constantinople.webp"},"florence-renaissance":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/florence-renaissance.webp"},"venice-renaissance":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/venice-renaissance.webp"},"kyoto-edo":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/kyoto-edo.webp"},"changan-tang":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/changan-tang.webp"},"hangzhou-song":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/hangzhou-song.webp"},"agra-mughal":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/agra-mughal.webp"},"timbuktu-scholars":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/timbuktu-scholars.webp"},"fez-historic":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/fez-historic.webp"},"london-victorian":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/london-victorian.webp"},"paris-belle-epoque":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/paris-belle-epoque.webp"},"new-york-jazz-age":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/new-york-jazz-age.webp"},"skyrim-highlands":{"palette":"media-ink","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/skyrim-highlands.webp"},"witcher-vineyards":{"palette":"media-parchment","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/witcher-vineyards.webp"},"elden-golden-tree":{"palette":"media-ember","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/elden-golden-tree.webp"},"zelda-sky-islands":{"palette":"media-sky","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/zelda-sky-islands.webp"},"warcraft-arcane-city":{"palette":"media-lilac","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/warcraft-arcane-city.webp"},"final-fantasy-crystal":{"palette":"sapphire","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/final-fantasy-crystal.webp"},"rappelz-wildlands":{"palette":"jade","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/rappelz-wildlands.webp"},"dragon-age-citadel":{"palette":"bronze","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/dragon-age-citadel.webp"},"genshin-spring":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/genshin-spring.webp"},"minecraft-valley":{"palette":"media-pixel","tone":"light","style":"Voxel","background":"/assets/media-themes/backdrops/minecraft-valley.webp"},"stardew-farm":{"palette":"media-pixel","tone":"light","style":"Pixel art","background":"/assets/media-themes/backdrops/stardew-farm.webp"},"animal-island":{"palette":"media-rose","tone":"light","style":"Cozy craft","background":"/assets/media-themes/backdrops/animal-island.webp"},"pokemon-town":{"palette":"media-citrus","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/pokemon-town.webp"},"mario-cloud-garden":{"palette":"media-sky","tone":"light","style":"Cozy craft","background":"/assets/media-themes/backdrops/mario-cloud-garden.webp"},"sonic-coastal-hills":{"palette":"media-pixel","tone":"light","style":"Graphic","background":"/assets/media-themes/backdrops/sonic-coastal-hills.webp"},"hollow-garden":{"palette":"jade","tone":"dark","style":"Illustrated","background":"/assets/media-themes/backdrops/hollow-garden.webp"},"ori-forest":{"palette":"aqua","tone":"dark","style":"Watercolor","background":"/assets/media-themes/backdrops/ori-forest.webp"},"journey-dunes":{"palette":"media-parchment","tone":"light","style":"Graphic","background":"/assets/media-themes/backdrops/journey-dunes.webp"},"hades-courtyard":{"palette":"media-ember","tone":"dark","style":"Graphic","background":"/assets/media-themes/backdrops/hades-courtyard.webp"},"persona-city":{"palette":"media-ink","tone":"dark","style":"Graphic","background":"/assets/media-themes/backdrops/persona-city.webp"},"cyberpunk-rooftops":{"palette":"neon","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/cyberpunk-rooftops.webp"},"mass-effect-orbit":{"palette":"skyline","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/mass-effect-orbit.webp"},"halo-ringworld":{"palette":"media-sky","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/halo-ringworld.webp"},"starfield-observatory":{"palette":"ice","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/starfield-observatory.webp"},"bioshock-undersea":{"palette":"aqua","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/bioshock-undersea.webp"},"subnautica-reef":{"palette":"media-ocean","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/subnautica-reef.webp"},"portal-lab":{"palette":"media-sky","tone":"light","style":"Architectural","background":"/assets/media-themes/backdrops/portal-lab.webp"},"mirrors-edge-rooftops":{"palette":"media-citrus","tone":"light","style":"Architectural","background":"/assets/media-themes/backdrops/mirrors-edge-rooftops.webp"},"red-alert-command":{"palette":"skyline","tone":"dark","style":"Illustrated","background":"/assets/media-themes/backdrops/red-alert-command.webp"},"civilization-capital":{"palette":"media-parchment","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/civilization-capital.webp"},"assassins-nile":{"palette":"sand","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/assassins-nile.webp"},"uncharted-ruins":{"palette":"media-meadow","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/uncharted-ruins.webp"},"middle-earth-valley":{"palette":"media-meadow","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/middle-earth-valley.webp"},"wizarding-castle":{"palette":"media-parchment","tone":"light","style":"Watercolor","background":"/assets/media-themes/backdrops/wizarding-castle.webp"},"dune-sand-sea":{"palette":"sand","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/dune-sand-sea.webp"},"star-wars-cloud-city":{"palette":"media-sky","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/star-wars-cloud-city.webp"},"blade-runner-rain":{"palette":"neon","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/blade-runner-rain.webp"},"pandora-canopy":{"palette":"jade","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/pandora-canopy.webp"},"interstellar-horizon":{"palette":"media-parchment","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/interstellar-horizon.webp"},"jurassic-island":{"palette":"media-meadow","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/jurassic-island.webp"},"pirate-harbor":{"palette":"bronze","tone":"dark","style":"Illustrated","background":"/assets/media-themes/backdrops/pirate-harbor.webp"},"matrix-digital-garden":{"palette":"jade","tone":"dark","style":"Digital","background":"/assets/media-themes/backdrops/matrix-digital-garden.webp"},"tron-light-city":{"palette":"neon","tone":"dark","style":"Digital","background":"/assets/media-themes/backdrops/tron-light-city.webp"},"wakanda-solar-city":{"palette":"skyline","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/wakanda-solar-city.webp"},"ghibli-countryside":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/ghibli-countryside.webp"},"spirited-lantern-town":{"palette":"media-rose","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/spirited-lantern-town.webp"},"howls-sky-meadow":{"palette":"media-sky","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/howls-sky-meadow.webp"},"air-temple":{"palette":"media-ocean","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/air-temple.webp"},"arcane-river-city":{"palette":"lavender","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/arcane-river-city.webp"},"one-piece-harbor":{"palette":"media-citrus","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/one-piece-harbor.webp"},"cairo-nile-day":{"palette":"media-sky","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/cairo-nile-day.webp"},"alexandria-sea-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/alexandria-sea-day.webp"},"aswan-islands-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/aswan-islands-day.webp"},"new-york-park-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/new-york-park-day.webp"},"paris-spring-day":{"palette":"media-rose","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/paris-spring-day.webp"},"london-garden-day":{"palette":"media-meadow","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/london-garden-day.webp"},"kyoto-cherry-day":{"palette":"media-rose","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/kyoto-cherry-day.webp"},"tokyo-street-day":{"palette":"media-sky","tone":"light","style":"Graphic","background":"/assets/daylight-themes/backdrops/tokyo-street-day.webp"},"amsterdam-tulips-day":{"palette":"media-lilac","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/amsterdam-tulips-day.webp"},"barcelona-mosaic-day":{"palette":"media-citrus","tone":"light","style":"Papercraft","background":"/assets/daylight-themes/backdrops/barcelona-mosaic-day.webp"},"lisbon-tram-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/lisbon-tram-day.webp"},"venice-lagoon-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/venice-lagoon-day.webp"},"istanbul-tea-day":{"palette":"media-sky","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/istanbul-tea-day.webp"},"marrakech-courtyard-day":{"palette":"media-rose","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/marrakech-courtyard-day.webp"},"chefchaouen-blue-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/chefchaouen-blue-day.webp"},"capetown-coast-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/capetown-coast-day.webp"},"singapore-gardens-day":{"palette":"media-meadow","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/singapore-gardens-day.webp"},"bali-terraces-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/bali-terraces-day.webp"},"jaipur-palace-day":{"palette":"media-rose","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/jaipur-palace-day.webp"},"seoul-palace-garden-day":{"palette":"media-lilac","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/seoul-palace-garden-day.webp"},"mexico-city-color-day":{"palette":"media-citrus","tone":"light","style":"Graphic","background":"/assets/daylight-themes/backdrops/mexico-city-color-day.webp"},"cartagena-balconies-day":{"palette":"media-rose","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/cartagena-balconies-day.webp"},"rio-bay-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/rio-bay-day.webp"},"santorini-white-day":{"palette":"media-sky","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/santorini-white-day.webp"},"giza-pyramids-day":{"palette":"media-parchment","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/giza-pyramids-day.webp"},"luxor-temples-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/luxor-temples-day.webp"},"alexandria-ancient-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/alexandria-ancient-day.webp"},"memphis-gardens-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/memphis-gardens-day.webp"},"pompeii-courtyard-day":{"palette":"media-rose","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/pompeii-courtyard-day.webp"},"athens-agora-day":{"palette":"media-parchment","tone":"light","style":"Pencil wash","background":"/assets/daylight-themes/backdrops/athens-agora-day.webp"},"rome-forum-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/rome-forum-day.webp"},"minoan-harbor-day":{"palette":"media-ocean","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/minoan-harbor-day.webp"},"baghdad-library-day":{"palette":"media-parchment","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/baghdad-library-day.webp"},"cordoba-courtyard-day":{"palette":"media-meadow","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/cordoba-courtyard-day.webp"},"samarkand-mosaic-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/samarkand-mosaic-day.webp"},"ottoman-bosphorus-day":{"palette":"media-rose","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/ottoman-bosphorus-day.webp"},"petra-canyon-day":{"palette":"media-rose","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/petra-canyon-day.webp"},"venice-renaissance-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/venice-renaissance-day.webp"},"florence-artisans-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/florence-artisans-day.webp"},"inventor-garden-day":{"palette":"media-parchment","tone":"light","style":"Pencil wash","background":"/assets/daylight-themes/backdrops/inventor-garden-day.webp"},"kyoto-edo-day":{"palette":"media-meadow","tone":"light","style":"Woodblock","background":"/assets/daylight-themes/backdrops/kyoto-edo-day.webp"},"changan-market-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/changan-market-day.webp"},"angkor-lotus-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/angkor-lotus-day.webp"},"mughal-garden-day":{"palette":"media-lilac","tone":"light","style":"Miniature painting","background":"/assets/daylight-themes/backdrops/mughal-garden-day.webp"},"fez-scholars-day":{"palette":"media-parchment","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/fez-scholars-day.webp"},"timbuktu-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/timbuktu-day.webp"},"inca-terraces-day":{"palette":"media-meadow","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/inca-terraces-day.webp"},"cairo-classic-day":{"palette":"media-parchment","tone":"light","style":"Art Deco","background":"/assets/daylight-themes/backdrops/cairo-classic-day.webp"},"alpine-meadow-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/alpine-meadow-day.webp"},"norway-waterfall-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/norway-waterfall-day.webp"},"iceland-green-day":{"palette":"media-meadow","tone":"light","style":"Low poly","background":"/assets/daylight-themes/backdrops/iceland-green-day.webp"},"swiss-lake-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/swiss-lake-day.webp"},"sahara-oasis-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/sahara-oasis-day.webp"},"nile-palms-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/nile-palms-day.webp"},"red-sea-coral-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/red-sea-coral-day.webp"},"mangrove-lagoon-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/mangrove-lagoon-day.webp"},"tropical-waterfall-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/tropical-waterfall-day.webp"},"bamboo-grove-day":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/bamboo-grove-day.webp"},"lavender-fields-day":{"palette":"media-lilac","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/lavender-fields-day.webp"},"sunflower-valley-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/sunflower-valley-day.webp"},"tulip-windmill-day":{"palette":"media-rose","tone":"light","style":"Papercraft","background":"/assets/daylight-themes/backdrops/tulip-windmill-day.webp"},"cherry-river-day":{"palette":"media-rose","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/cherry-river-day.webp"},"autumn-lakeshore-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/autumn-lakeshore-day.webp"},"winter-pine-day":{"palette":"media-sky","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/winter-pine-day.webp"},"savanna-acacia-day":{"palette":"media-parchment","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/savanna-acacia-day.webp"},"patagonia-peaks-day":{"palette":"media-sky","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/patagonia-peaks-day.webp"},"andes-clouds-day":{"palette":"media-meadow","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/andes-clouds-day.webp"},"pacific-cliffs-day":{"palette":"media-ocean","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/pacific-cliffs-day.webp"},"canyon-river-day":{"palette":"media-citrus","tone":"light","style":"Low poly","background":"/assets/daylight-themes/backdrops/canyon-river-day.webp"},"rainforest-canopy-day":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/rainforest-canopy-day.webp"},"flower-desert-day":{"palette":"media-rose","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/flower-desert-day.webp"},"wildflower-hills-day":{"palette":"media-meadow","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/wildflower-hills-day.webp"},"hyrule-meadow-day":{"palette":"media-meadow","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/hyrule-meadow-day.webp"},"skyrim-white-city-day":{"palette":"media-sky","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/skyrim-white-city-day.webp"},"witcher-port-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/witcher-port-day.webp"},"elden-plateau-day":{"palette":"media-parchment","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/elden-plateau-day.webp"},"warcraft-city-day":{"palette":"media-sky","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/warcraft-city-day.webp"},"final-fantasy-coast-day":{"palette":"media-ocean","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/final-fantasy-coast-day.webp"},"genshin-harbor-day":{"palette":"media-citrus","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/genshin-harbor-day.webp"},"minecraft-cherry-day":{"palette":"media-rose","tone":"light","style":"Voxel","background":"/assets/daylight-themes/backdrops/minecraft-cherry-day.webp"},"stardew-flower-day":{"palette":"media-meadow","tone":"light","style":"Pixel art","background":"/assets/daylight-themes/backdrops/stardew-flower-day.webp"},"animal-seaside-day":{"palette":"media-ocean","tone":"light","style":"Cozy craft","background":"/assets/daylight-themes/backdrops/animal-seaside-day.webp"},"pokemon-route-day":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/pokemon-route-day.webp"},"mario-sunshine-day":{"palette":"media-citrus","tone":"light","style":"Cozy craft","background":"/assets/daylight-themes/backdrops/mario-sunshine-day.webp"},"sonic-floating-day":{"palette":"media-sky","tone":"light","style":"Low poly","background":"/assets/daylight-themes/backdrops/sonic-floating-day.webp"},"terraria-sky-day":{"palette":"media-sky","tone":"light","style":"Pixel art","background":"/assets/daylight-themes/backdrops/terraria-sky-day.webp"},"horizon-valley-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/horizon-valley-day.webp"},"civilization-science-day":{"palette":"media-sky","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/civilization-science-day.webp"},"middle-earth-hills-day":{"palette":"media-meadow","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/middle-earth-hills-day.webp"},"wizard-school-lake-day":{"palette":"media-lilac","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/wizard-school-lake-day.webp"},"galactic-market-day":{"palette":"media-citrus","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/galactic-market-day.webp"},"dune-palace-day":{"palette":"media-parchment","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/dune-palace-day.webp"},"pandora-mountains-day":{"palette":"media-meadow","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/pandora-mountains-day.webp"},"jurassic-valley-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/jurassic-valley-day.webp"},"interstellar-farm-day":{"palette":"media-citrus","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/interstellar-farm-day.webp"},"wakanda-waterfall-day":{"palette":"media-ocean","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/wakanda-waterfall-day.webp"},"ghibli-seaside-day":{"palette":"media-ocean","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/ghibli-seaside-day.webp"},"howls-flower-day":{"palette":"media-rose","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/howls-flower-day.webp"},"air-temple-spring-day":{"palette":"media-sky","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/air-temple-spring-day.webp"},"one-piece-island-day":{"palette":"media-citrus","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/one-piece-island-day.webp"},"nile-republic":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/nile-republic.webp"},"alexandria-forum":{"palette":"civic-marble","tone":"light","style":"Watercolor","background":"/assets/political-themes/backdrops/alexandria-forum.webp"},"capitol-dawn":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/capitol-dawn.webp"},"westminster-statecraft":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/political-themes/backdrops/westminster-statecraft.webp"},"paris-republic":{"palette":"civic-rose","tone":"light","style":"Painting","background":"/assets/political-themes/backdrops/paris-republic.webp"},"geneva-summit":{"palette":"civic-marble","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/geneva-summit.webp"},"brasilia-republic":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/political-themes/backdrops/brasilia-republic.webp"},"delhi-republic":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/delhi-republic.webp"},"roman-senate":{"palette":"civic-ivory","tone":"light","style":"Painting","background":"/assets/political-themes/backdrops/roman-senate.webp"},"baghdad-statecraft":{"palette":"civic-emerald","tone":"dark","style":"Painting","background":"/assets/political-themes/backdrops/baghdad-statecraft.webp"},"addis-assembly":{"palette":"civic-marble","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/addis-assembly.webp"},"atlas-of-power":{"palette":"civic-burgundy","tone":"dark","style":"Concept art","background":"/assets/political-themes/backdrops/atlas-of-power.webp"},"suez-trade":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/economy-themes/backdrops/suez-trade.webp"},"nile-opportunity":{"palette":"economy-jade","tone":"light","style":"Painting","background":"/assets/economy-themes/backdrops/nile-opportunity.webp"},"cairo-knowledge":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/economy-themes/backdrops/cairo-knowledge.webp"},"new-york-capital":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/economy-themes/backdrops/new-york-capital.webp"},"singapore-trade":{"palette":"economy-jade","tone":"light","style":"Photographic","background":"/assets/economy-themes/backdrops/singapore-trade.webp"},"rotterdam-port":{"palette":"economy-copper","tone":"dark","style":"Photographic","background":"/assets/economy-themes/backdrops/rotterdam-port.webp"},"shanghai-horizon":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/economy-themes/backdrops/shanghai-horizon.webp"},"ruhr-progress":{"palette":"economy-copper","tone":"dark","style":"Painting","background":"/assets/economy-themes/backdrops/ruhr-progress.webp"},"venice-merchants":{"palette":"civic-ivory","tone":"light","style":"Painting","background":"/assets/economy-themes/backdrops/venice-merchants.webp"},"samarkand-exchange":{"palette":"civic-marble","tone":"light","style":"Painting","background":"/assets/economy-themes/backdrops/samarkand-exchange.webp"},"dakar-futures":{"palette":"civic-emerald","tone":"dark","style":"Concept art","background":"/assets/economy-themes/backdrops/dakar-futures.webp"},"council-prosperity":{"palette":"civic-emerald","tone":"dark","style":"Concept art","background":"/assets/economy-themes/backdrops/council-prosperity.webp"}},{"skyline":{"night":"#091421","surface":"#132f46","accent":"#87d3e5","gold":"#f4d49f","heading":"#eaf4fa","muted":"#bfd1de","border":"#80a5b7"},"rain":{"night":"#101724","surface":"#273545","accent":"#afc5d9","gold":"#edc58e","heading":"#edf3f8","muted":"#c0cbd7","border":"#849aaf"},"lavender":{"night":"#161629","surface":"#303044","accent":"#b5b3e4","gold":"#e8cca6","heading":"#f1edf8","muted":"#c9c6dd","border":"#9993b4"},"neon":{"night":"#131427","surface":"#293148","accent":"#ed9ecd","gold":"#91d6e8","heading":"#f4edf9","muted":"#c8c4d9","border":"#a087b7"},"jade":{"night":"#0c1b20","surface":"#1a3b40","accent":"#86d1c5","gold":"#edcd93","heading":"#e6f6ef","muted":"#bbd4cb","border":"#77a8a2"},"sand":{"night":"#211b1c","surface":"#413638","accent":"#e2c19b","gold":"#f6d79c","heading":"#f8efe2","muted":"#d7cbbf","border":"#b09b83"},"aqua":{"night":"#0b1e27","surface":"#163d4d","accent":"#85d4e8","gold":"#ebc99f","heading":"#e5f5fc","muted":"#bed4dc","border":"#74a8b7"},"bronze":{"night":"#211b20","surface":"#413339","accent":"#d4a890","gold":"#ecc786","heading":"#f8ede7","muted":"#d5c2bc","border":"#ac8c82"},"olive":{"night":"#18221d","surface":"#334239","accent":"#b6c995","gold":"#edce9a","heading":"#f0f3e9","muted":"#cbd2bf","border":"#97a488"},"ice":{"night":"#0f1e2c","surface":"#263e54","accent":"#b9deeb","gold":"#dbcbb4","heading":"#edf7fb","muted":"#c6d8e2","border":"#92aeba"},"sapphire":{"night":"#121b30","surface":"#263955","accent":"#9bbbec","gold":"#e8cf9f","heading":"#edf2fc","muted":"#c0cde2","border":"#809cc0"},"terracotta":{"night":"#281d22","surface":"#4b343b","accent":"#dda992","gold":"#f0cb8b","heading":"#faece6","muted":"#dbc5bc","border":"#b18c7e"},"media-parchment":{"night":"#f1e6cc","surface":"#fff8e6","accent":"#6d4e22","gold":"#765323","heading":"#2e3027","muted":"#605e50","border":"#9b896a"},"media-meadow":{"night":"#e3ecdc","surface":"#f3f8e9","accent":"#275842","gold":"#765c28","heading":"#253c31","muted":"#546357","border":"#80937d"},"media-sky":{"night":"#e2eff5","surface":"#f3fbfe","accent":"#225d79","gold":"#79522c","heading":"#203947","muted":"#526775","border":"#829eac"},"media-ocean":{"night":"#dcefea","surface":"#effbf5","accent":"#225b60","gold":"#76532c","heading":"#203c43","muted":"#50666a","border":"#7d9e9c"},"media-rose":{"night":"#f2e3e3","surface":"#fff4ef","accent":"#783b56","gold":"#775429","heading":"#49313c","muted":"#70606a","border":"#ad8d94"},"media-pixel":{"night":"#e0eedc","surface":"#f5fae9","accent":"#2c593a","gold":"#785323","heading":"#2e3a2e","muted":"#596852","border":"#839d76"},"media-citrus":{"night":"#f5e8d5","surface":"#fff8ec","accent":"#98451e","gold":"#785a25","heading":"#483328","muted":"#726052","border":"#ad9275"},"media-lilac":{"night":"#e9e4f1","surface":"#fbf5ff","accent":"#6b4881","gold":"#79552c","heading":"#44344e","muted":"#6a5d74","border":"#a391b1"},"media-ink":{"night":"#171722","surface":"#313143","accent":"#d6cce9","gold":"#f1cda2","heading":"#f6f1fb","muted":"#cbc6da","border":"#a297b4"},"media-ember":{"night":"#211b24","surface":"#45353b","accent":"#f1bc88","gold":"#eed797","heading":"#fcf1e7","muted":"#dec9c2","border":"#b19388"},"civic-ivory":{"night":"#EEE8DA","surface":"#FBF8EF","accent":"#235779","gold":"#80602C","heading":"#203547","muted":"#526274","border":"#9BA8B0"},"civic-marble":{"night":"#E7EDF0","surface":"#F8FBFB","accent":"#225B66","gold":"#81622E","heading":"#243F49","muted":"#576D76","border":"#93ADB3"},"civic-rose":{"night":"#F0E6E1","surface":"#FFF8EE","accent":"#784553","gold":"#76511F","heading":"#483D45","muted":"#72656B","border":"#AC9494"},"civic-navy":{"night":"#101A30","surface":"#233652","accent":"#A7C6E9","gold":"#F0CA89","heading":"#EFF4FF","muted":"#CAD5E5","border":"#8197B1"},"civic-emerald":{"night":"#071F26","surface":"#143A40","accent":"#91DCC7","gold":"#E7C58B","heading":"#EFFBF6","muted":"#B8D1C8","border":"#719D99"},"civic-burgundy":{"night":"#251722","surface":"#402B39","accent":"#DBC2A2","gold":"#F2CA7D","heading":"#FBF3E7","muted":"#D4C4C7","border":"#AC8793"},"economy-copper":{"night":"#201F28","surface":"#383744","accent":"#E8B995","gold":"#DCE6F0","heading":"#FFF3E7","muted":"#D1CED5","border":"#AA8E83"},"economy-jade":{"night":"#E5EEE5","surface":"#F6FBF1","accent":"#255E4C","gold":"#7C5B28","heading":"#243F34","muted":"#566C5A","border":"#93AA98"}});</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#091421"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Study Time"><meta name="description" content="A calm study tracker with daily progress, easy breaks, optional tasks and your own themes."><title>Study Time · New York nights</title><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/study-time-launcher-180.png" sizes="180x180"><link rel="icon" href="/assets/study-time-launcher.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css?v=7.23.2"><link rel="stylesheet" href="/egypt-realistic.css?v=7.23.2"><link rel="stylesheet" href="/egypt-realistic-layout.css?v=7.23.2"><link rel="stylesheet" href="/display.css?v=7.23.2"><link rel="stylesheet" href="/learner-tools.css?v=7.23.2"><link rel="stylesheet" href="/egypt-rise.css?v=7.23.2"><link rel="stylesheet" href="/city-themes.css?v=7.23.2"><link rel="stylesheet" href="/theme-library.css?v=7.23.2"><link rel="stylesheet" href="/media-themes.css?v=7.23.2"><link rel="stylesheet" href="/glass.css?v=7.23.2"><link rel="stylesheet" href="/readability.css?v=7.23.2"><link rel="stylesheet" href="/progression.css?v=7.23.2"><link rel="stylesheet" href="/daily-milestones.css?v=7.23.2"><link rel="stylesheet" href="/day-message.css?v=7.23.2"><link rel="stylesheet" href="/personal-background.css?v=7.23.2"><link rel="stylesheet" href="/text-style.css?v=7.23.2"><link rel="stylesheet" href="/background-library.css?v=7.23.2"><link rel="stylesheet" href="/appearance-studio.css?v=7.23.2"><link rel="stylesheet" href="/ticktick.css?v=7.23.2"><link rel="stylesheet" href="/calendar-sync.css?v=7.23.2"><link rel="stylesheet" href="./study-schedule.css?v=7.23.2"><link rel="stylesheet" href="/section-tools.css?v=7.23.2"><link rel="stylesheet" href="/learner-upgrade.css?v=7.23.2"><link rel="stylesheet" href="/study-workspace.css?v=7.23.2"><link rel="stylesheet" href="/study-calendar.css?v=7.23.2"><link rel="stylesheet" href="/today-calendar.css?v=7.23.2"><link rel="stylesheet" href="/calendar-timegrid.css?v=7.23.2"><link rel="stylesheet" href="/page-scroll.css?v=7.23.2"><link rel="stylesheet" href="/reset-tools.css?v=7.23.2"><link rel="stylesheet" href="/organization.css?v=7.23.2"><link rel="stylesheet" href="/v7.css?v=7.23.2"><link rel="stylesheet" href="/recorded-activity.css?v=7.23.2"><link rel="stylesheet" href="/everyday-tools.css?v=7.23.2"><link rel="stylesheet" href="/neat-layout.css?v=7.23.2"><link rel="stylesheet" href="/workspace-polish.css?v=7.23.2"><link rel="stylesheet" href="/daily-subgoals.css?v=7.23.2"><link rel="stylesheet" href="/start-countdown.css?v=7.23.2"><link rel="stylesheet" href="/practical-layout.css?v=7.23.2"><link rel="stylesheet" href="/session-goals.css?v=7.23.2"><link rel="stylesheet" href="/study-polish.css?v=7.23.2"><link rel="stylesheet" href="/vibrant.css?v=7.23.2"><link rel="stylesheet" href="/header-layout.css?v=7.23.2"><link rel="stylesheet" href="/viewport-layout.css?v=7.23.2"><link rel="stylesheet" href="/simple-view.css?v=7.23.2"></head>
+-<body><div id="life-atmosphere" aria-hidden="true" inert><i class="life-glow life-glow-a"></i><i class="life-glow life-glow-b"></i><i class="life-glow life-glow-c"></i></div><div class="app-shell"><header class="brand"><img id="brand-icon" src="/assets/study-crest.svg" width="58" height="58" alt="Study Time emblem: open book, pen and rising star"><div><h1 id="brand-title">BUILD YOUR FUTURE · NEW YORK</h1><p>YOUR STUDY DAY · CAIRO TIME · v7.23.2</p></div><button class="find-toggle small" data-action="quick" aria-label="Find in Study Time" aria-haspopup="dialog" title="Find tasks, notes or settings">⌕</button><button class="theme-toggle small" data-action="choose-theme" aria-label="Choose app theme" aria-haspopup="dialog">&#9672; Theme</button><div id="preparation-controls" class="preparation-controls" role="group" aria-label="Study preparation" hidden><button type="button" id="preparation-info" class="preparation-readout" data-action="preparation-info" aria-label="Show preparation details"><span>Preparing</span><strong id="preparation-clock" role="timer" aria-label="Preparation countdown">00:00</strong></button><button type="button" class="preparation-skip" data-action="skip-study-countdown" aria-label="Start studying now" title="Skip preparation and start now">▶</button><button type="button" class="preparation-cancel" data-action="cancel-study-countdown" aria-label="Cancel preparation" title="Cancel preparation">×</button></div><div id="header-study-controls" role="group" aria-label="Study session controls"><button id="live-button" class="live-status" data-action="toggle" aria-label="Ready to study"><span id="live-label">Ready to study</span><span id="live-caption" hidden></span></button><button type="button" id="end-study-button" class="study-end" data-action="finish" aria-label="End studying" hidden>End studying</button></div></header><div id="command-hud-region"></div><div id="journey-art-region" aria-label="Your text for the day"></div><div id="app-update" class="app-update" hidden role="status"><span id="update-caption"></span><button data-action="load-update" class="primary">Load update</button></div><main id="main" tabindex="-1"></main><nav class="main-nav" aria-label="App pages"><button data-page="today" aria-current="page"><span>◷</span>Today</button><button data-page="history"><span>≡</span>History</button><button data-page="insights"><span>▥</span>Progress</button><button data-page="more"><span>⚙</span>Settings</button></nav><footer><span id="save-status">Saved on this iPad</span><span id="app-version">STUDY TIME · v7.23.2</span><span id="connection-status" role="status">Online · Cairo AM/PM</span></footer></div><dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-heading"><h2 id="dialog-title"></h2><button class="icon-btn" data-action="close-dialog" aria-label="Close dialog">×</button></div><div id="dialog-body"></div></dialog><div id="toast" class="toast" role="status" aria-live="polite" hidden></div><input id="import-file" type="file" accept=".json,.xml,application/json,text/xml" hidden><input id="personal-background-file" type="file" accept="image/*" multiple aria-label="Choose your background photo" hidden><input id="background-camera-file" type="file" accept="image/*" capture="environment" hidden aria-label="Take a background photo"><input id="appearance-pack-file" type="file" accept=".json,application/json" hidden><input id="background-pack-file" type="file" accept=".json,application/json" hidden aria-label="Import a background pack"><noscript>This app needs JavaScript enabled to run its timer and save study records.</noscript><script type="module" src="/app.js?v=7.23.2"></script></body></html>
++})({"new-york":{"palette":"skyline","tone":"dark","style":"Painting","background":"/assets/new-york-night-painting.png"},"egypt":{"palette":"skyline","tone":"dark","style":"Painting","background":"/assets/egypt-effort-night-painting.png"},"london-rain":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/london-rain.webp"},"paris-night":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/paris-night.webp"},"tokyo-neon":{"palette":"neon","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/tokyo-neon.webp"},"kyoto-lanterns":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/kyoto-lanterns.webp"},"dubai-night":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/dubai-night.webp"},"singapore-harbor":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/singapore-harbor.webp"},"seoul-river":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/seoul-river.webp"},"hong-kong-night":{"palette":"neon","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/hong-kong-night.webp"},"shanghai-bund":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/shanghai-bund.webp"},"istanbul-bosphorus":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/istanbul-bosphorus.webp"},"rome-twilight":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/rome-twilight.webp"},"venice-canals":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/venice-canals.webp"},"barcelona-evening":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/barcelona-evening.webp"},"lisbon-hills":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/lisbon-hills.webp"},"prague-river":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/prague-river.webp"},"vienna-night":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/vienna-night.webp"},"amsterdam-canals":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/amsterdam-canals.webp"},"swiss-alps":{"palette":"ice","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/swiss-alps.webp"},"norway-fjord":{"palette":"ice","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/norway-fjord.webp"},"sydney-harbor":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/sydney-harbor.webp"},"san-francisco-bay":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/san-francisco-bay.webp"},"cape-town-night":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/cape-town-night.webp"},"rio-evening":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/rio-evening.webp"},"marrakech-medina":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/marrakech-medina.webp"},"ancient-luxor":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ancient-luxor.webp"},"ancient-memphis":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ancient-memphis.webp"},"ancient-alexandria":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ancient-alexandria.webp"},"cairo-1920s":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/cairo-1920s.webp"},"historic-cairo":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/historic-cairo.webp"},"baghdad-wisdom":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/baghdad-wisdom.webp"},"cordoba-golden":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/cordoba-golden.webp"},"samarkand-silk-road":{"palette":"aqua","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/samarkand-silk-road.webp"},"ottoman-istanbul":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/ottoman-istanbul.webp"},"petra-ancient":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/petra-ancient.webp"},"athens-classical":{"palette":"ice","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/athens-classical.webp"},"rome-imperial":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/rome-imperial.webp"},"byzantine-constantinople":{"palette":"sapphire","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/byzantine-constantinople.webp"},"florence-renaissance":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/florence-renaissance.webp"},"venice-renaissance":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/venice-renaissance.webp"},"kyoto-edo":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/kyoto-edo.webp"},"changan-tang":{"palette":"terracotta","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/changan-tang.webp"},"hangzhou-song":{"palette":"jade","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/hangzhou-song.webp"},"agra-mughal":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/agra-mughal.webp"},"timbuktu-scholars":{"palette":"sand","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/timbuktu-scholars.webp"},"fez-historic":{"palette":"olive","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/fez-historic.webp"},"london-victorian":{"palette":"rain","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/london-victorian.webp"},"paris-belle-epoque":{"palette":"lavender","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/paris-belle-epoque.webp"},"new-york-jazz-age":{"palette":"bronze","tone":"dark","style":"Painting","background":"/assets/theme-library/backdrops/new-york-jazz-age.webp"},"skyrim-highlands":{"palette":"media-ink","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/skyrim-highlands.webp"},"witcher-vineyards":{"palette":"media-parchment","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/witcher-vineyards.webp"},"elden-golden-tree":{"palette":"media-ember","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/elden-golden-tree.webp"},"zelda-sky-islands":{"palette":"media-sky","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/zelda-sky-islands.webp"},"warcraft-arcane-city":{"palette":"media-lilac","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/warcraft-arcane-city.webp"},"final-fantasy-crystal":{"palette":"sapphire","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/final-fantasy-crystal.webp"},"rappelz-wildlands":{"palette":"jade","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/rappelz-wildlands.webp"},"dragon-age-citadel":{"palette":"bronze","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/dragon-age-citadel.webp"},"genshin-spring":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/genshin-spring.webp"},"minecraft-valley":{"palette":"media-pixel","tone":"light","style":"Voxel","background":"/assets/media-themes/backdrops/minecraft-valley.webp"},"stardew-farm":{"palette":"media-pixel","tone":"light","style":"Pixel art","background":"/assets/media-themes/backdrops/stardew-farm.webp"},"animal-island":{"palette":"media-rose","tone":"light","style":"Cozy craft","background":"/assets/media-themes/backdrops/animal-island.webp"},"pokemon-town":{"palette":"media-citrus","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/pokemon-town.webp"},"mario-cloud-garden":{"palette":"media-sky","tone":"light","style":"Cozy craft","background":"/assets/media-themes/backdrops/mario-cloud-garden.webp"},"sonic-coastal-hills":{"palette":"media-pixel","tone":"light","style":"Graphic","background":"/assets/media-themes/backdrops/sonic-coastal-hills.webp"},"hollow-garden":{"palette":"jade","tone":"dark","style":"Illustrated","background":"/assets/media-themes/backdrops/hollow-garden.webp"},"ori-forest":{"palette":"aqua","tone":"dark","style":"Watercolor","background":"/assets/media-themes/backdrops/ori-forest.webp"},"journey-dunes":{"palette":"media-parchment","tone":"light","style":"Graphic","background":"/assets/media-themes/backdrops/journey-dunes.webp"},"hades-courtyard":{"palette":"media-ember","tone":"dark","style":"Graphic","background":"/assets/media-themes/backdrops/hades-courtyard.webp"},"persona-city":{"palette":"media-ink","tone":"dark","style":"Graphic","background":"/assets/media-themes/backdrops/persona-city.webp"},"cyberpunk-rooftops":{"palette":"neon","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/cyberpunk-rooftops.webp"},"mass-effect-orbit":{"palette":"skyline","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/mass-effect-orbit.webp"},"halo-ringworld":{"palette":"media-sky","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/halo-ringworld.webp"},"starfield-observatory":{"palette":"ice","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/starfield-observatory.webp"},"bioshock-undersea":{"palette":"aqua","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/bioshock-undersea.webp"},"subnautica-reef":{"palette":"media-ocean","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/subnautica-reef.webp"},"portal-lab":{"palette":"media-sky","tone":"light","style":"Architectural","background":"/assets/media-themes/backdrops/portal-lab.webp"},"mirrors-edge-rooftops":{"palette":"media-citrus","tone":"light","style":"Architectural","background":"/assets/media-themes/backdrops/mirrors-edge-rooftops.webp"},"red-alert-command":{"palette":"skyline","tone":"dark","style":"Illustrated","background":"/assets/media-themes/backdrops/red-alert-command.webp"},"civilization-capital":{"palette":"media-parchment","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/civilization-capital.webp"},"assassins-nile":{"palette":"sand","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/assassins-nile.webp"},"uncharted-ruins":{"palette":"media-meadow","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/uncharted-ruins.webp"},"middle-earth-valley":{"palette":"media-meadow","tone":"light","style":"Painted fantasy","background":"/assets/media-themes/backdrops/middle-earth-valley.webp"},"wizarding-castle":{"palette":"media-parchment","tone":"light","style":"Watercolor","background":"/assets/media-themes/backdrops/wizarding-castle.webp"},"dune-sand-sea":{"palette":"sand","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/dune-sand-sea.webp"},"star-wars-cloud-city":{"palette":"media-sky","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/star-wars-cloud-city.webp"},"blade-runner-rain":{"palette":"neon","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/blade-runner-rain.webp"},"pandora-canopy":{"palette":"jade","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/pandora-canopy.webp"},"interstellar-horizon":{"palette":"media-parchment","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/interstellar-horizon.webp"},"jurassic-island":{"palette":"media-meadow","tone":"light","style":"Cinematic","background":"/assets/media-themes/backdrops/jurassic-island.webp"},"pirate-harbor":{"palette":"bronze","tone":"dark","style":"Illustrated","background":"/assets/media-themes/backdrops/pirate-harbor.webp"},"matrix-digital-garden":{"palette":"jade","tone":"dark","style":"Digital","background":"/assets/media-themes/backdrops/matrix-digital-garden.webp"},"tron-light-city":{"palette":"neon","tone":"dark","style":"Digital","background":"/assets/media-themes/backdrops/tron-light-city.webp"},"wakanda-solar-city":{"palette":"skyline","tone":"dark","style":"Cinematic","background":"/assets/media-themes/backdrops/wakanda-solar-city.webp"},"ghibli-countryside":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/ghibli-countryside.webp"},"spirited-lantern-town":{"palette":"media-rose","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/spirited-lantern-town.webp"},"howls-sky-meadow":{"palette":"media-sky","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/howls-sky-meadow.webp"},"air-temple":{"palette":"media-ocean","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/air-temple.webp"},"arcane-river-city":{"palette":"lavender","tone":"dark","style":"Painted fantasy","background":"/assets/media-themes/backdrops/arcane-river-city.webp"},"one-piece-harbor":{"palette":"media-citrus","tone":"light","style":"Anime","background":"/assets/media-themes/backdrops/one-piece-harbor.webp"},"cairo-nile-day":{"palette":"media-sky","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/cairo-nile-day.webp"},"alexandria-sea-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/alexandria-sea-day.webp"},"aswan-islands-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/aswan-islands-day.webp"},"new-york-park-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/new-york-park-day.webp"},"paris-spring-day":{"palette":"media-rose","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/paris-spring-day.webp"},"london-garden-day":{"palette":"media-meadow","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/london-garden-day.webp"},"kyoto-cherry-day":{"palette":"media-rose","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/kyoto-cherry-day.webp"},"tokyo-street-day":{"palette":"media-sky","tone":"light","style":"Graphic","background":"/assets/daylight-themes/backdrops/tokyo-street-day.webp"},"amsterdam-tulips-day":{"palette":"media-lilac","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/amsterdam-tulips-day.webp"},"barcelona-mosaic-day":{"palette":"media-citrus","tone":"light","style":"Papercraft","background":"/assets/daylight-themes/backdrops/barcelona-mosaic-day.webp"},"lisbon-tram-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/lisbon-tram-day.webp"},"venice-lagoon-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/venice-lagoon-day.webp"},"istanbul-tea-day":{"palette":"media-sky","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/istanbul-tea-day.webp"},"marrakech-courtyard-day":{"palette":"media-rose","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/marrakech-courtyard-day.webp"},"chefchaouen-blue-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/chefchaouen-blue-day.webp"},"capetown-coast-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/capetown-coast-day.webp"},"singapore-gardens-day":{"palette":"media-meadow","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/singapore-gardens-day.webp"},"bali-terraces-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/bali-terraces-day.webp"},"jaipur-palace-day":{"palette":"media-rose","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/jaipur-palace-day.webp"},"seoul-palace-garden-day":{"palette":"media-lilac","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/seoul-palace-garden-day.webp"},"mexico-city-color-day":{"palette":"media-citrus","tone":"light","style":"Graphic","background":"/assets/daylight-themes/backdrops/mexico-city-color-day.webp"},"cartagena-balconies-day":{"palette":"media-rose","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/cartagena-balconies-day.webp"},"rio-bay-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/rio-bay-day.webp"},"santorini-white-day":{"palette":"media-sky","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/santorini-white-day.webp"},"giza-pyramids-day":{"palette":"media-parchment","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/giza-pyramids-day.webp"},"luxor-temples-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/luxor-temples-day.webp"},"alexandria-ancient-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/alexandria-ancient-day.webp"},"memphis-gardens-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/memphis-gardens-day.webp"},"pompeii-courtyard-day":{"palette":"media-rose","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/pompeii-courtyard-day.webp"},"athens-agora-day":{"palette":"media-parchment","tone":"light","style":"Pencil wash","background":"/assets/daylight-themes/backdrops/athens-agora-day.webp"},"rome-forum-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/rome-forum-day.webp"},"minoan-harbor-day":{"palette":"media-ocean","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/minoan-harbor-day.webp"},"baghdad-library-day":{"palette":"media-parchment","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/baghdad-library-day.webp"},"cordoba-courtyard-day":{"palette":"media-meadow","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/cordoba-courtyard-day.webp"},"samarkand-mosaic-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/samarkand-mosaic-day.webp"},"ottoman-bosphorus-day":{"palette":"media-rose","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/ottoman-bosphorus-day.webp"},"petra-canyon-day":{"palette":"media-rose","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/petra-canyon-day.webp"},"venice-renaissance-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/venice-renaissance-day.webp"},"florence-artisans-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/florence-artisans-day.webp"},"inventor-garden-day":{"palette":"media-parchment","tone":"light","style":"Pencil wash","background":"/assets/daylight-themes/backdrops/inventor-garden-day.webp"},"kyoto-edo-day":{"palette":"media-meadow","tone":"light","style":"Woodblock","background":"/assets/daylight-themes/backdrops/kyoto-edo-day.webp"},"changan-market-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/changan-market-day.webp"},"angkor-lotus-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/angkor-lotus-day.webp"},"mughal-garden-day":{"palette":"media-lilac","tone":"light","style":"Miniature painting","background":"/assets/daylight-themes/backdrops/mughal-garden-day.webp"},"fez-scholars-day":{"palette":"media-parchment","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/fez-scholars-day.webp"},"timbuktu-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/timbuktu-day.webp"},"inca-terraces-day":{"palette":"media-meadow","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/inca-terraces-day.webp"},"cairo-classic-day":{"palette":"media-parchment","tone":"light","style":"Art Deco","background":"/assets/daylight-themes/backdrops/cairo-classic-day.webp"},"alpine-meadow-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/alpine-meadow-day.webp"},"norway-waterfall-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/norway-waterfall-day.webp"},"iceland-green-day":{"palette":"media-meadow","tone":"light","style":"Low poly","background":"/assets/daylight-themes/backdrops/iceland-green-day.webp"},"swiss-lake-day":{"palette":"media-sky","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/swiss-lake-day.webp"},"sahara-oasis-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/sahara-oasis-day.webp"},"nile-palms-day":{"palette":"media-meadow","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/nile-palms-day.webp"},"red-sea-coral-day":{"palette":"media-ocean","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/red-sea-coral-day.webp"},"mangrove-lagoon-day":{"palette":"media-ocean","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/mangrove-lagoon-day.webp"},"tropical-waterfall-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/tropical-waterfall-day.webp"},"bamboo-grove-day":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/bamboo-grove-day.webp"},"lavender-fields-day":{"palette":"media-lilac","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/lavender-fields-day.webp"},"sunflower-valley-day":{"palette":"media-citrus","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/sunflower-valley-day.webp"},"tulip-windmill-day":{"palette":"media-rose","tone":"light","style":"Papercraft","background":"/assets/daylight-themes/backdrops/tulip-windmill-day.webp"},"cherry-river-day":{"palette":"media-rose","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/cherry-river-day.webp"},"autumn-lakeshore-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/autumn-lakeshore-day.webp"},"winter-pine-day":{"palette":"media-sky","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/winter-pine-day.webp"},"savanna-acacia-day":{"palette":"media-parchment","tone":"light","style":"Gouache","background":"/assets/daylight-themes/backdrops/savanna-acacia-day.webp"},"patagonia-peaks-day":{"palette":"media-sky","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/patagonia-peaks-day.webp"},"andes-clouds-day":{"palette":"media-meadow","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/andes-clouds-day.webp"},"pacific-cliffs-day":{"palette":"media-ocean","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/pacific-cliffs-day.webp"},"canyon-river-day":{"palette":"media-citrus","tone":"light","style":"Low poly","background":"/assets/daylight-themes/backdrops/canyon-river-day.webp"},"rainforest-canopy-day":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/rainforest-canopy-day.webp"},"flower-desert-day":{"palette":"media-rose","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/flower-desert-day.webp"},"wildflower-hills-day":{"palette":"media-meadow","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/wildflower-hills-day.webp"},"hyrule-meadow-day":{"palette":"media-meadow","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/hyrule-meadow-day.webp"},"skyrim-white-city-day":{"palette":"media-sky","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/skyrim-white-city-day.webp"},"witcher-port-day":{"palette":"media-citrus","tone":"light","style":"Oil painting","background":"/assets/daylight-themes/backdrops/witcher-port-day.webp"},"elden-plateau-day":{"palette":"media-parchment","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/elden-plateau-day.webp"},"warcraft-city-day":{"palette":"media-sky","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/warcraft-city-day.webp"},"final-fantasy-coast-day":{"palette":"media-ocean","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/final-fantasy-coast-day.webp"},"genshin-harbor-day":{"palette":"media-citrus","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/genshin-harbor-day.webp"},"minecraft-cherry-day":{"palette":"media-rose","tone":"light","style":"Voxel","background":"/assets/daylight-themes/backdrops/minecraft-cherry-day.webp"},"stardew-flower-day":{"palette":"media-meadow","tone":"light","style":"Pixel art","background":"/assets/daylight-themes/backdrops/stardew-flower-day.webp"},"animal-seaside-day":{"palette":"media-ocean","tone":"light","style":"Cozy craft","background":"/assets/daylight-themes/backdrops/animal-seaside-day.webp"},"pokemon-route-day":{"palette":"media-meadow","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/pokemon-route-day.webp"},"mario-sunshine-day":{"palette":"media-citrus","tone":"light","style":"Cozy craft","background":"/assets/daylight-themes/backdrops/mario-sunshine-day.webp"},"sonic-floating-day":{"palette":"media-sky","tone":"light","style":"Low poly","background":"/assets/daylight-themes/backdrops/sonic-floating-day.webp"},"terraria-sky-day":{"palette":"media-sky","tone":"light","style":"Pixel art","background":"/assets/daylight-themes/backdrops/terraria-sky-day.webp"},"horizon-valley-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/horizon-valley-day.webp"},"civilization-science-day":{"palette":"media-sky","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/civilization-science-day.webp"},"middle-earth-hills-day":{"palette":"media-meadow","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/middle-earth-hills-day.webp"},"wizard-school-lake-day":{"palette":"media-lilac","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/wizard-school-lake-day.webp"},"galactic-market-day":{"palette":"media-citrus","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/galactic-market-day.webp"},"dune-palace-day":{"palette":"media-parchment","tone":"light","style":"Architectural","background":"/assets/daylight-themes/backdrops/dune-palace-day.webp"},"pandora-mountains-day":{"palette":"media-meadow","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/pandora-mountains-day.webp"},"jurassic-valley-day":{"palette":"media-meadow","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/jurassic-valley-day.webp"},"interstellar-farm-day":{"palette":"media-citrus","tone":"light","style":"Photographic","background":"/assets/daylight-themes/backdrops/interstellar-farm-day.webp"},"wakanda-waterfall-day":{"palette":"media-ocean","tone":"light","style":"Fantasy art","background":"/assets/daylight-themes/backdrops/wakanda-waterfall-day.webp"},"ghibli-seaside-day":{"palette":"media-ocean","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/ghibli-seaside-day.webp"},"howls-flower-day":{"palette":"media-rose","tone":"light","style":"Storybook","background":"/assets/daylight-themes/backdrops/howls-flower-day.webp"},"air-temple-spring-day":{"palette":"media-sky","tone":"light","style":"Anime","background":"/assets/daylight-themes/backdrops/air-temple-spring-day.webp"},"one-piece-island-day":{"palette":"media-citrus","tone":"light","style":"Watercolor","background":"/assets/daylight-themes/backdrops/one-piece-island-day.webp"},"nile-republic":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/nile-republic.webp"},"alexandria-forum":{"palette":"civic-marble","tone":"light","style":"Watercolor","background":"/assets/political-themes/backdrops/alexandria-forum.webp"},"capitol-dawn":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/capitol-dawn.webp"},"westminster-statecraft":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/political-themes/backdrops/westminster-statecraft.webp"},"paris-republic":{"palette":"civic-rose","tone":"light","style":"Painting","background":"/assets/political-themes/backdrops/paris-republic.webp"},"geneva-summit":{"palette":"civic-marble","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/geneva-summit.webp"},"brasilia-republic":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/political-themes/backdrops/brasilia-republic.webp"},"delhi-republic":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/delhi-republic.webp"},"roman-senate":{"palette":"civic-ivory","tone":"light","style":"Painting","background":"/assets/political-themes/backdrops/roman-senate.webp"},"baghdad-statecraft":{"palette":"civic-emerald","tone":"dark","style":"Painting","background":"/assets/political-themes/backdrops/baghdad-statecraft.webp"},"addis-assembly":{"palette":"civic-marble","tone":"light","style":"Photographic","background":"/assets/political-themes/backdrops/addis-assembly.webp"},"atlas-of-power":{"palette":"civic-burgundy","tone":"dark","style":"Concept art","background":"/assets/political-themes/backdrops/atlas-of-power.webp"},"suez-trade":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/economy-themes/backdrops/suez-trade.webp"},"nile-opportunity":{"palette":"economy-jade","tone":"light","style":"Painting","background":"/assets/economy-themes/backdrops/nile-opportunity.webp"},"cairo-knowledge":{"palette":"civic-ivory","tone":"light","style":"Photographic","background":"/assets/economy-themes/backdrops/cairo-knowledge.webp"},"new-york-capital":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/economy-themes/backdrops/new-york-capital.webp"},"singapore-trade":{"palette":"economy-jade","tone":"light","style":"Photographic","background":"/assets/economy-themes/backdrops/singapore-trade.webp"},"rotterdam-port":{"palette":"economy-copper","tone":"dark","style":"Photographic","background":"/assets/economy-themes/backdrops/rotterdam-port.webp"},"shanghai-horizon":{"palette":"civic-navy","tone":"dark","style":"Photographic","background":"/assets/economy-themes/backdrops/shanghai-horizon.webp"},"ruhr-progress":{"palette":"economy-copper","tone":"dark","style":"Painting","background":"/assets/economy-themes/backdrops/ruhr-progress.webp"},"venice-merchants":{"palette":"civic-ivory","tone":"light","style":"Painting","background":"/assets/economy-themes/backdrops/venice-merchants.webp"},"samarkand-exchange":{"palette":"civic-marble","tone":"light","style":"Painting","background":"/assets/economy-themes/backdrops/samarkand-exchange.webp"},"dakar-futures":{"palette":"civic-emerald","tone":"dark","style":"Concept art","background":"/assets/economy-themes/backdrops/dakar-futures.webp"},"council-prosperity":{"palette":"civic-emerald","tone":"dark","style":"Concept art","background":"/assets/economy-themes/backdrops/council-prosperity.webp"}},{"skyline":{"night":"#091421","surface":"#132f46","accent":"#87d3e5","gold":"#f4d49f","heading":"#eaf4fa","muted":"#bfd1de","border":"#80a5b7"},"rain":{"night":"#101724","surface":"#273545","accent":"#afc5d9","gold":"#edc58e","heading":"#edf3f8","muted":"#c0cbd7","border":"#849aaf"},"lavender":{"night":"#161629","surface":"#303044","accent":"#b5b3e4","gold":"#e8cca6","heading":"#f1edf8","muted":"#c9c6dd","border":"#9993b4"},"neon":{"night":"#131427","surface":"#293148","accent":"#ed9ecd","gold":"#91d6e8","heading":"#f4edf9","muted":"#c8c4d9","border":"#a087b7"},"jade":{"night":"#0c1b20","surface":"#1a3b40","accent":"#86d1c5","gold":"#edcd93","heading":"#e6f6ef","muted":"#bbd4cb","border":"#77a8a2"},"sand":{"night":"#211b1c","surface":"#413638","accent":"#e2c19b","gold":"#f6d79c","heading":"#f8efe2","muted":"#d7cbbf","border":"#b09b83"},"aqua":{"night":"#0b1e27","surface":"#163d4d","accent":"#85d4e8","gold":"#ebc99f","heading":"#e5f5fc","muted":"#bed4dc","border":"#74a8b7"},"bronze":{"night":"#211b20","surface":"#413339","accent":"#d4a890","gold":"#ecc786","heading":"#f8ede7","muted":"#d5c2bc","border":"#ac8c82"},"olive":{"night":"#18221d","surface":"#334239","accent":"#b6c995","gold":"#edce9a","heading":"#f0f3e9","muted":"#cbd2bf","border":"#97a488"},"ice":{"night":"#0f1e2c","surface":"#263e54","accent":"#b9deeb","gold":"#dbcbb4","heading":"#edf7fb","muted":"#c6d8e2","border":"#92aeba"},"sapphire":{"night":"#121b30","surface":"#263955","accent":"#9bbbec","gold":"#e8cf9f","heading":"#edf2fc","muted":"#c0cde2","border":"#809cc0"},"terracotta":{"night":"#281d22","surface":"#4b343b","accent":"#dda992","gold":"#f0cb8b","heading":"#faece6","muted":"#dbc5bc","border":"#b18c7e"},"media-parchment":{"night":"#f1e6cc","surface":"#fff8e6","accent":"#6d4e22","gold":"#765323","heading":"#2e3027","muted":"#605e50","border":"#9b896a"},"media-meadow":{"night":"#e3ecdc","surface":"#f3f8e9","accent":"#275842","gold":"#765c28","heading":"#253c31","muted":"#546357","border":"#80937d"},"media-sky":{"night":"#e2eff5","surface":"#f3fbfe","accent":"#225d79","gold":"#79522c","heading":"#203947","muted":"#526775","border":"#829eac"},"media-ocean":{"night":"#dcefea","surface":"#effbf5","accent":"#225b60","gold":"#76532c","heading":"#203c43","muted":"#50666a","border":"#7d9e9c"},"media-rose":{"night":"#f2e3e3","surface":"#fff4ef","accent":"#783b56","gold":"#775429","heading":"#49313c","muted":"#70606a","border":"#ad8d94"},"media-pixel":{"night":"#e0eedc","surface":"#f5fae9","accent":"#2c593a","gold":"#785323","heading":"#2e3a2e","muted":"#596852","border":"#839d76"},"media-citrus":{"night":"#f5e8d5","surface":"#fff8ec","accent":"#98451e","gold":"#785a25","heading":"#483328","muted":"#726052","border":"#ad9275"},"media-lilac":{"night":"#e9e4f1","surface":"#fbf5ff","accent":"#6b4881","gold":"#79552c","heading":"#44344e","muted":"#6a5d74","border":"#a391b1"},"media-ink":{"night":"#171722","surface":"#313143","accent":"#d6cce9","gold":"#f1cda2","heading":"#f6f1fb","muted":"#cbc6da","border":"#a297b4"},"media-ember":{"night":"#211b24","surface":"#45353b","accent":"#f1bc88","gold":"#eed797","heading":"#fcf1e7","muted":"#dec9c2","border":"#b19388"},"civic-ivory":{"night":"#EEE8DA","surface":"#FBF8EF","accent":"#235779","gold":"#80602C","heading":"#203547","muted":"#526274","border":"#9BA8B0"},"civic-marble":{"night":"#E7EDF0","surface":"#F8FBFB","accent":"#225B66","gold":"#81622E","heading":"#243F49","muted":"#576D76","border":"#93ADB3"},"civic-rose":{"night":"#F0E6E1","surface":"#FFF8EE","accent":"#784553","gold":"#76511F","heading":"#483D45","muted":"#72656B","border":"#AC9494"},"civic-navy":{"night":"#101A30","surface":"#233652","accent":"#A7C6E9","gold":"#F0CA89","heading":"#EFF4FF","muted":"#CAD5E5","border":"#8197B1"},"civic-emerald":{"night":"#071F26","surface":"#143A40","accent":"#91DCC7","gold":"#E7C58B","heading":"#EFFBF6","muted":"#B8D1C8","border":"#719D99"},"civic-burgundy":{"night":"#251722","surface":"#402B39","accent":"#DBC2A2","gold":"#F2CA7D","heading":"#FBF3E7","muted":"#D4C4C7","border":"#AC8793"},"economy-copper":{"night":"#201F28","surface":"#383744","accent":"#E8B995","gold":"#DCE6F0","heading":"#FFF3E7","muted":"#D1CED5","border":"#AA8E83"},"economy-jade":{"night":"#E5EEE5","surface":"#F6FBF1","accent":"#255E4C","gold":"#7C5B28","heading":"#243F34","muted":"#566C5A","border":"#93AA98"}});</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#091421"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Study Time"><meta name="description" content="A calm study tracker with daily progress, easy breaks, optional tasks and your own themes."><title>Study Time · New York nights</title><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/study-time-launcher-180.png" sizes="180x180"><link rel="icon" href="/assets/study-time-launcher.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css?v=7.23.2"><link rel="stylesheet" href="/egypt-realistic.css?v=7.23.2"><link rel="stylesheet" href="/egypt-realistic-layout.css?v=7.23.2"><link rel="stylesheet" href="/display.css?v=7.23.2"><link rel="stylesheet" href="/learner-tools.css?v=7.23.2"><link rel="stylesheet" href="/egypt-rise.css?v=7.23.2"><link rel="stylesheet" href="/city-themes.css?v=7.23.2"><link rel="stylesheet" href="/theme-library.css?v=7.23.2"><link rel="stylesheet" href="/media-themes.css?v=7.23.2"><link rel="stylesheet" href="/glass.css?v=7.23.2"><link rel="stylesheet" href="/readability.css?v=7.23.2"><link rel="stylesheet" href="/progression.css?v=7.23.2"><link rel="stylesheet" href="/daily-milestones.css?v=7.23.2"><link rel="stylesheet" href="/day-message.css?v=7.23.2"><link rel="stylesheet" href="/personal-background.css?v=7.23.2"><link rel="stylesheet" href="/text-style.css?v=7.23.2"><link rel="stylesheet" href="/background-library.css?v=7.23.2"><link rel="stylesheet" href="/appearance-studio.css?v=7.23.2"><link rel="stylesheet" href="/ticktick.css?v=7.23.2"><link rel="stylesheet" href="/calendar-sync.css?v=7.23.2"><link rel="stylesheet" href="./study-schedule.css?v=7.23.2"><link rel="stylesheet" href="/section-tools.css?v=7.23.2"><link rel="stylesheet" href="/learner-upgrade.css?v=7.23.2"><link rel="stylesheet" href="/study-workspace.css?v=7.23.2"><link rel="stylesheet" href="/study-calendar.css?v=7.23.2"><link rel="stylesheet" href="/today-calendar.css?v=7.23.2"><link rel="stylesheet" href="/calendar-timegrid.css?v=7.23.2"><link rel="stylesheet" href="/page-scroll.css?v=7.23.2"><link rel="stylesheet" href="/reset-tools.css?v=7.23.2"><link rel="stylesheet" href="/organization.css?v=7.23.2"><link rel="stylesheet" href="/v7.css?v=7.23.2"><link rel="stylesheet" href="/recorded-activity.css?v=7.23.2"><link rel="stylesheet" href="/everyday-tools.css?v=7.23.2"><link rel="stylesheet" href="/neat-layout.css?v=7.23.2"><link rel="stylesheet" href="/workspace-polish.css?v=7.23.2"><link rel="stylesheet" href="/daily-subgoals.css?v=7.23.2"><link rel="stylesheet" href="/start-countdown.css?v=7.23.2"><link rel="stylesheet" href="/practical-layout.css?v=7.23.2"><link rel="stylesheet" href="/session-goals.css?v=7.23.2"><link rel="stylesheet" href="/study-polish.css?v=7.23.2"><link rel="stylesheet" href="/vibrant.css?v=7.23.2"><link rel="stylesheet" href="/header-layout.css?v=7.23.2"><link rel="stylesheet" href="/viewport-layout.css?v=7.23.2"><link rel="stylesheet" href="/simple-view.css?v=7.23.2"><link rel="stylesheet" href="/accessory-batteries.css?v=7.23.3"><script type="module" src="/accessory-batteries.js?v=7.23.3"></script></head>
++<body><div id="life-atmosphere" aria-hidden="true" inert><i class="life-glow life-glow-a"></i><i class="life-glow life-glow-b"></i><i class="life-glow life-glow-c"></i></div><div class="app-shell"><header class="brand"><img id="brand-icon" src="/assets/study-crest.svg" width="58" height="58" alt="Study Time emblem: open book, pen and rising star"><div><h1 id="brand-title">BUILD YOUR FUTURE · NEW YORK</h1><p>YOUR STUDY DAY · CAIRO TIME · v7.23.3</p></div><button class="find-toggle small" data-action="quick" aria-label="Find in Study Time" aria-haspopup="dialog" title="Find tasks, notes or settings">⌕</button><button class="theme-toggle small" data-action="choose-theme" aria-label="Choose app theme" aria-haspopup="dialog">&#9672; Theme</button><div id="preparation-controls" class="preparation-controls" role="group" aria-label="Study preparation" hidden><button type="button" id="preparation-info" class="preparation-readout" data-action="preparation-info" aria-label="Show preparation details"><span>Preparing</span><strong id="preparation-clock" role="timer" aria-label="Preparation countdown">00:00</strong></button><button type="button" class="preparation-skip" data-action="skip-study-countdown" aria-label="Start studying now" title="Skip preparation and start now">▶</button><button type="button" class="preparation-cancel" data-action="cancel-study-countdown" aria-label="Cancel preparation" title="Cancel preparation">×</button></div><div id="header-study-controls" role="group" aria-label="Study session controls"><button id="live-button" class="live-status" data-action="toggle" aria-label="Ready to study"><span id="live-label">Ready to study</span><span id="live-caption" hidden></span></button><button type="button" id="end-study-button" class="study-end" data-action="finish" aria-label="End studying" hidden>End studying</button></div></header><section id="study-kit" aria-label="Study Kit" hidden>
++  <button id="study-kit-open" type="button" aria-haspopup="dialog" aria-controls="study-kit-dialog">
++    <svg class="study-kit-dial" viewBox="0 0 48 48" aria-hidden="true">
++      <circle class="study-kit-track" cx="24" cy="24" r="20"/>
++      <circle id="study-kit-arc" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 24 24)"/>
++      <path class="study-kit-bolt" d="M25.5 13.5 17 25h6l-.5 9.5L31 23h-6z"/>
++    </svg>
++    <span class="study-kit-label">
++      <span class="study-kit-kicker">Study Kit</span>
++      <strong id="study-kit-device">Accessory batteries</strong>
++    </span>
++    <span class="study-kit-readout">
++      <strong id="study-kit-percent">Check</strong>
++      <small id="study-kit-context">Pencil &amp; gear</small>
++    </span>
++    <svg class="study-kit-arrow" viewBox="0 0 16 16" aria-hidden="true">
++      <path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
++    </svg>
++  </button>
++  <dialog id="study-kit-dialog" aria-labelledby="study-kit-title">
++    <header class="study-kit-dialog-header">
++      <div>
++        <p class="study-kit-kicker">Accessory batteries</p>
++        <h2 id="study-kit-title">Study Kit</h2>
++        <p class="study-kit-subtitle">Ready for the next chapter.</p>
++      </div>
++      <button id="study-kit-close" type="button" aria-label="Close Study Kit">
++        <svg viewBox="0 0 20 20" aria-hidden="true">
++          <path d="m5 5 10 10m0-10L5 15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
++        </svg>
++      </button>
++    </header>
++    <ul id="study-kit-devices" aria-label="Connected accessories" hidden></ul>
++    <div class="study-kit-controls">
++      <p id="study-kit-status" role="status">Check for your connected study accessories.</p>
++      <button id="study-kit-refresh" type="button">Check batteries</button>
++    </div>
++  </dialog>
++</section>
++<div id="command-hud-region"></div><div id="journey-art-region" aria-label="Your text for the day"></div><div id="app-update" class="app-update" hidden role="status"><span id="update-caption"></span><button data-action="load-update" class="primary">Load update</button></div><main id="main" tabindex="-1"></main><nav class="main-nav" aria-label="App pages"><button data-page="today" aria-current="page"><span>◷</span>Today</button><button data-page="history"><span>≡</span>History</button><button data-page="insights"><span>▥</span>Progress</button><button data-page="more"><span>⚙</span>Settings</button></nav><footer><span id="save-status">Saved on this iPad</span><span id="app-version">STUDY TIME · v7.23.3</span><span id="connection-status" role="status">Online · Cairo AM/PM</span></footer></div><dialog id="dialog" aria-labelledby="dialog-title"><div class="dialog-heading"><h2 id="dialog-title"></h2><button class="icon-btn" data-action="close-dialog" aria-label="Close dialog">×</button></div><div id="dialog-body"></div></dialog><div id="toast" class="toast" role="status" aria-live="polite" hidden></div><input id="import-file" type="file" accept=".json,.xml,application/json,text/xml" hidden><input id="personal-background-file" type="file" accept="image/*" multiple aria-label="Choose your background photo" hidden><input id="background-camera-file" type="file" accept="image/*" capture="environment" hidden aria-label="Take a background photo"><input id="appearance-pack-file" type="file" accept=".json,application/json" hidden><input id="background-pack-file" type="file" accept=".json,application/json" hidden aria-label="Import a background pack"><noscript>This app needs JavaScript enabled to run its timer and save study records.</noscript><script type="module" src="/app.js?v=7.23.3"></script></body></html>
+diff --git a/before/StudyTimeApp/Sources/StudyTimeWeb/page-scroll.js b/after/StudyTimeApp/Sources/StudyTimeWeb/page-scroll.js
+index a392b17..a1851e8 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeWeb/page-scroll.js
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/page-scroll.js
+@@ -14,3 +14,3 @@ export function setupPageScroll(){
+     const scroller=scrollElement(),outer=scroller!==main,rect=main.getBoundingClientRect(),height=window.innerHeight,width=window.innerWidth;
+-    const headerBottom=document.querySelector('.brand')?.getBoundingClientRect().bottom||0;
++    const headerBottom=Math.max(...Array.from(document.querySelectorAll('.brand,#study-kit:not([hidden])'), element=>element.getBoundingClientRect().bottom));
+     const top=outer?Math.max(8,headerBottom+5):Math.max(8,rect.top),bottom=outer?height-8:Math.min(height-8,rect.bottom),max=scroller.scrollHeight-scroller.clientHeight;
+@@ -53,3 +53,3 @@ export function setupPageScroll(){
+   new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['data-frame-scroll','data-density','style']});
+-  const dialog=document.getElementById('dialog');if(dialog)new MutationObserver(schedule).observe(dialog,{attributes:true,attributeFilter:['open']});
++  for(const dialog of document.querySelectorAll('#dialog,#study-kit-dialog'))new MutationObserver(schedule).observe(dialog,{attributes:true,attributeFilter:['open']});
+   if(!document.documentElement.id)document.documentElement.id='page-document';
+diff --git a/before/StudyTimeApp/Sources/StudyTimeWeb/release.json b/after/StudyTimeApp/Sources/StudyTimeWeb/release.json
+index 66745d7..eee24f0 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeWeb/release.json
++++ b/after/StudyTimeApp/Sources/StudyTimeWeb/release.json
+@@ -1,5 +1,6 @@
+ {
+-  "name": "Study Time 7.23.2 · Detailed themes that fit narrow iPad panes",
+-  "version": "7.23.2",
++  "name": "Study Time 7.23.3 for iPad",
++  "version": "7.23.3",
+   "features": [
++    "Study Kit accessory batteries inside the dashboard",
+     "Detailed cards, tasks, ranks and shortcuts fit narrow iPad side panes",
+diff --git a/before/StudyTimeApp/Sources/StudyTimeWebView.swift b/after/StudyTimeApp/Sources/StudyTimeWebView.swift
+index d56ce77..58fc45b 100644
+--- a/before/StudyTimeApp/Sources/StudyTimeWebView.swift
++++ b/after/StudyTimeApp/Sources/StudyTimeWebView.swift
+@@ -6,4 +6,6 @@ import WebKit
+ struct StudyTimeWebView: UIViewControllerRepresentable {
++    let batteries: AccessoryBatteryMonitor
++
+     func makeUIViewController(context: Context) -> StudyTimeViewController {
+-        StudyTimeViewController()
++        StudyTimeViewController(batteries: batteries)
+     }
+@@ -92,2 +94,3 @@ private final class StudyTimeAssets: NSObject, WKURLSchemeHandler {
+ final class StudyTimeViewController: UIViewController, WKNavigationDelegate, WKDownloadDelegate, UIDocumentPickerDelegate {
++    private let batteries: AccessoryBatteryMonitor
+     private var webView: WKWebView?
+@@ -97,2 +100,12 @@ final class StudyTimeViewController: UIViewController, WKNavigationDelegate, WKD
+ 
++    init(batteries: AccessoryBatteryMonitor) {
++        self.batteries = batteries
++        super.init(nibName: nil, bundle: nil)
++    }
++
++    @available(*, unavailable)
++    required init?(coder: NSCoder) {
++        fatalError("Study Time requires an accessory battery monitor.")
++    }
++
+     override func viewDidLoad() {
+@@ -111,4 +124,9 @@ final class StudyTimeViewController: UIViewController, WKNavigationDelegate, WKD
+         )
++        let batteryBridge = StudyTimeBatteryBridge(monitor: batteries)
++        configuration.userContentController.addScriptMessageHandler(
++            batteryBridge, contentWorld: .page, name: "studyTimeBatteries"
++        )
+ 
+         let web = WKWebView(frame: .zero, configuration: configuration)
++        batteryBridge.webView = web
+         web.navigationDelegate = self
+@@ -117,7 +135,8 @@ final class StudyTimeViewController: UIViewController, WKNavigationDelegate, WKD
+         view.addSubview(web)
++        let safeArea = view.safeAreaLayoutGuide
+         NSLayoutConstraint.activate([
+-            web.topAnchor.constraint(equalTo: view.topAnchor),
+-            web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+-            web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+-            web.bottomAnchor.constraint(equalTo: view.bottomAnchor)
++            web.topAnchor.constraint(equalTo: safeArea.topAnchor),
++            web.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
++            web.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
++            web.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor)
+         ])
