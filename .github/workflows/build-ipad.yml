@@ -33,7 +33,7 @@ jobs:
         working-directory: '${{ runner.temp }}/native-source/Study Time Native iPad'
         run: |
           patch="$GITHUB_WORKSPACE/source-updates/study-kit-7.23.3.patch"
-          printf '%s  %s\n' '4b0338741516ba3a61128ed0b9d0c2ca78dbd36a3c0888c3e5aa8b8a9ed8e765' "$patch" | shasum -a 256 -c -
+          printf '%s  %s\n' '36dc1cca07d1a4cdeee338b31f2c318afe191d1cdf516c8cca6d18a657ca1072' "$patch" | shasum -a 256 -c -
           git -c core.autocrlf=false apply -p2 --whitespace=nowarn "$patch"
 
       - name: Compile the iPad app
