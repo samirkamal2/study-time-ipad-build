@@ -186,7 +186,7 @@ index dd1795c..667678c 100644
          }
 diff --git a/after/StudyTimeApp/Sources/StudyTimeBatteryBridge.swift b/after/StudyTimeApp/Sources/StudyTimeBatteryBridge.swift
 new file mode 100644
-index 0000000..abe9761
+index 0000000..d340fde
 --- /dev/null
 +++ b/after/StudyTimeApp/Sources/StudyTimeBatteryBridge.swift
 @@ -0,0 +1,78 @@
@@ -264,8 +264,8 @@ index 0000000..abe9761
 +        lastSnapshot = snapshot
 +        webView.callAsyncJavaScript(
 +            "window.dispatchEvent(new CustomEvent('studytime:accessory-batteries', { detail: snapshot }));",
-+            arguments: ["snapshot": snapshot.message], in: nil, contentWorld: .page
-+        ) { _ in }
++            arguments: ["snapshot": snapshot.message], in: nil, in: .page, completionHandler: nil
++        )
 +    }
 +}
 diff --git a/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.css b/after/StudyTimeApp/Sources/StudyTimeWeb/accessory-batteries.css
