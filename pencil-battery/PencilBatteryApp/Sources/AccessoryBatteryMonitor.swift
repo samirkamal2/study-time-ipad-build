@@ -38,7 +38,7 @@ final class AccessoryBatteryMonitor: NSObject, ObservableObject, CBCentralManage
     }
 
     @Published private(set) var devices: [AccessoryBatteryDisplay] = []
-    @Published private(set) var status = "Tap to read your Apple Pencil battery."
+    @Published private(set) var status = "Reading your Apple Pencil automatically every second."
 
     private let batteryService = CBUUID(string: "180F")
     private let batteryLevel = CBUUID(string: "2A19")
@@ -122,7 +122,7 @@ final class AccessoryBatteryMonitor: NSObject, ObservableObject, CBCentralManage
                 }
             }
             status = connected.isEmpty
-                ? "Apple Pencil has no readable battery connection. Wake or reconnect your Pencil, then tap to check again."
+                ? "Apple Pencil has no readable battery connection. Wake or reconnect it. Pencil Battery keeps checking automatically."
                 : "Reading your Apple Pencil battery."
             publishDevices()
         case .poweredOff:
