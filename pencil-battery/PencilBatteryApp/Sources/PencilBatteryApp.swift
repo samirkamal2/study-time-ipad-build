@@ -44,7 +44,7 @@ final class PencilBatteryViewController: UIViewController {
 
         readout.translatesAutoresizingMaskIntoConstraints = false
         readout.accessibilityLabel = "Apple Pencil battery"
-        readout.accessibilityHint = "Tap to refresh. Touch and hold for connection details."
+        readout.accessibilityHint = "Updates every second. Touch and hold for connection details."
         readout.addTarget(self, action: #selector(refresh), for: .touchUpInside)
         readout.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(showStatus)))
         view.addSubview(readout)
@@ -79,7 +79,7 @@ final class PencilBatteryViewController: UIViewController {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4)
         configuration.baseForegroundColor = percentage.map { $0 <= 20 } == true ? .systemOrange : .label
         configuration.title = percentage.map { "\($0)%" } ?? "—"
-        configuration.subtitle = percentage == nil ? "Tap to check" : nil
+        configuration.subtitle = percentage == nil ? "Waiting for Pencil" : nil
         configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var result = attributes
             result.font = UIFont.monospacedDigitSystemFont(ofSize: 30, weight: .semibold)

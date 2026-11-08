@@ -49,7 +49,6 @@ final class AccessoryBatteryMonitor: NSObject, ObservableObject, CBCentralManage
     private var peers: [UUID: Peer] = [:]
     private var timer: Timer?
     private var foreground = false
-    private var nextDiscovery = Date.distantPast
 
     func setForeground(_ active: Bool) {
         foreground = active
@@ -77,9 +76,11 @@ final class AccessoryBatteryMonitor: NSObject, ObservableObject, CBCentralManage
             ])
         }
         if timer == nil && foreground {
-            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
                 self?.tick()
             }
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
         }
     }
 
@@ -93,7 +94,6 @@ final class AccessoryBatteryMonitor: NSObject, ObservableObject, CBCentralManage
     }
 
     private func refreshConnected(_ central: CBCentralManager) {
-        nextDiscovery = .now.addingTimeInterval(30)
         switch central.state {
         case .poweredOn:
             guard foreground else { return }
@@ -144,16 +144,7 @@ final class AccessoryBatteryMonitor: NSObject, ObservableObject, CBCentralManage
 
     private func tick() {
         guard foreground, let central else { return }
-        if Date() >= nextDiscovery { refreshConnected(central) }
-        guard central.state == .poweredOn else { return }
-
-        // Devices that send notifications push changes immediately. Only the
-        // Pencil needs a one-second fallback when notifications are unavailable.
-        for peer in peers.values where AccessoryBatteryReading.isPencilName(peer.name) {
-            for characteristic in peer.characteristics where !characteristic.isNotifying {
-                read(characteristic, from: peer)
-            }
-        }
+        refreshConnected(central)
         publishDevices()
     }
 
